@@ -113,6 +113,7 @@ impl Halftone {
         };
         if let Some(path) = initial {
             app.open_image(&path);
+            app.refresh_preview();
         }
         app
     }
@@ -796,6 +797,26 @@ mod tests {
             }
         }
         raster
+    }
+
+    #[test]
+    fn opening_a_path_renders_a_preview() {
+        let path = std::env::temp_dir().join(format!("halftone-open-{}.ppm", std::process::id()));
+        std::fs::write(
+            &path,
+            "P3\n2 2\n255\n255 0 0  0 255 0  0 0 255  255 255 255\n",
+        )
+        .unwrap();
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.open_image(&path);
+        app.refresh_preview();
+        assert!(app.preview.is_some());
+        assert_eq!(
+            app.source_label,
+            path.file_name().unwrap().to_string_lossy()
+        );
+        assert!(app.error.is_none(), "error: {:?}", app.error);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
