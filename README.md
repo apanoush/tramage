@@ -101,12 +101,15 @@ Run `halftone --help` or `halftone image --help` for the full flag list.
 
 ```sh
 cargo run -p halftone-gui
+# start with an image already loaded
+cargo run -p halftone-gui -- --open photo.png
 ```
 
-The left panel holds every setting. The preview is rasterized from the exact
-SVG that will be exported, so it is what-you-see-is-what-you-get. With an OBJ
-loaded, drag the preview to rotate the model. `Export SVG` writes the
-full-resolution result.
+Without `--open`, the GUI starts empty and the Open image and Open mesh
+buttons load a source. The left panel holds every setting. The preview is
+rasterized from the exact SVG that will be exported, so it is
+what-you-see-is-what-you-get. With an OBJ loaded, drag the preview to rotate
+the model. `Export SVG` writes the full-resolution result.
 
 ## Configuration
 

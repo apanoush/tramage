@@ -1517,6 +1517,7 @@ dependencies = [
 name = "halftone-gui"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "halftone-core",
  "iced",
  "resvg",

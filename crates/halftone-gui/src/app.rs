@@ -102,14 +102,34 @@ pub struct Halftone {
 }
 
 impl Halftone {
-    pub fn new() -> Self {
-        match config::load(None) {
+    pub fn new(initial: Option<PathBuf>) -> Self {
+        let mut app = match config::load(None) {
             Ok(config) => Self::from_config(config),
             Err(error) => {
                 let mut app = Self::from_config(AppConfig::default());
                 app.error = Some(error.to_string());
                 app
             }
+        };
+        if let Some(path) = initial {
+            app.open_image(&path);
+        }
+        app
+    }
+
+    /// Load an image source, replacing any current source.
+    fn open_image(&mut self, path: &Path) {
+        match source::load_image(path) {
+            Ok(raster) => {
+                self.source = SourceKind::Image(raster);
+                self.source_label = file_label(path);
+                self.settings.width = None;
+                self.settings.height = None;
+                self.sync_text_fields();
+                self.error = None;
+                self.mark_dirty();
+            }
+            Err(message) => self.error = Some(message),
         }
     }
 
@@ -158,18 +178,7 @@ impl Halftone {
             }
             Message::ImageChosen(path) => {
                 if let Some(path) = path {
-                    match source::load_image(&path) {
-                        Ok(raster) => {
-                            self.source = SourceKind::Image(raster);
-                            self.source_label = file_label(&path);
-                            self.settings.width = None;
-                            self.settings.height = None;
-                            self.sync_text_fields();
-                            self.error = None;
-                            self.mark_dirty();
-                        }
-                        Err(message) => self.error = Some(message),
-                    }
+                    self.open_image(&path);
                 }
             }
             Message::MeshChosen(path) => {
@@ -704,7 +713,7 @@ impl Halftone {
 
 impl Default for Halftone {
     fn default() -> Self {
-        Self::new()
+        Self::new(None)
     }
 }
 
