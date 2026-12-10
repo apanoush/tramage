@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use halftone_core::config;
-use halftone_core::pipeline;
+use halftone_core::pipeline::{self, Job};
 use halftone_core::render3d::Camera;
 use halftone_core::{
     AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba, SCREEN_REFERENCE,
@@ -210,6 +210,15 @@ pub enum Message {
     PreviewPressed,
     PreviewReleased,
     PreviewMoved(Point),
+    PreviewReady(u64, PreviewOutcome),
+}
+
+/// Result of a background preview render.
+#[derive(Clone, Debug)]
+pub struct PreviewOutcome {
+    preview: Option<PreviewImage>,
+    status: String,
+    error: Option<String>,
 }
 
 /// The application.
@@ -221,7 +230,11 @@ pub struct Halftone {
     source: SourceKind,
     source_label: String,
     preview: Option<PreviewImage>,
-    preview_dirty: bool,
+    /// Bumped by every change that invalidates the preview.
+    revision: u64,
+    /// Revision of the render currently in flight or last started.
+    rendered_revision: u64,
+    preview_in_flight: bool,
     dragging: bool,
     last_point: Option<Point>,
 
@@ -238,7 +251,8 @@ pub struct Halftone {
 }
 
 impl Halftone {
-    pub fn new(initial: Option<PathBuf>) -> Self {
+    /// Build the application and start the initial preview, if any.
+    pub fn new(initial: Option<PathBuf>) -> (Self, Task<Message>) {
         let mut app = match config::load(None) {
             Ok(config) => Self::from_config(config),
             Err(error) => {
@@ -249,16 +263,16 @@ impl Halftone {
         };
         if let Some(path) = initial {
             app.open_image(&path);
-            app.refresh_preview();
         }
-        app
+        let task = app.schedule_preview();
+        (app, task)
     }
 
     /// Load an image source, replacing any current source.
     fn open_image(&mut self, path: &Path) {
         match source::load_image(path) {
-            Ok(raster) => {
-                self.source = SourceKind::Image(raster);
+            Ok(image) => {
+                self.source = SourceKind::image(image);
                 self.source_label = file_label(path);
                 self.sync_text_fields();
                 self.error = None;
@@ -289,7 +303,9 @@ impl Halftone {
             source: SourceKind::None,
             source_label: String::from("no source"),
             preview: None,
-            preview_dirty: false,
+            revision: 0,
+            rendered_revision: 0,
+            preview_in_flight: false,
             dragging: false,
             last_point: None,
             preset_field: String::new(),
@@ -307,12 +323,13 @@ impl Halftone {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let mut task = Task::none();
         match message {
             Message::OpenImage => {
-                return Task::perform(pick_image(), Message::ImageChosen);
+                task = Task::perform(pick_image(), Message::ImageChosen);
             }
             Message::OpenMesh => {
-                return Task::perform(pick_mesh(), Message::MeshChosen);
+                task = Task::perform(pick_mesh(), Message::MeshChosen);
             }
             Message::ImageChosen(path) => {
                 if let Some(path) = path {
@@ -323,7 +340,7 @@ impl Halftone {
                 if let Some(path) = path {
                     match source::load_mesh(&path) {
                         Ok(mesh) => {
-                            self.source = SourceKind::Mesh(mesh);
+                            self.source = SourceKind::mesh(mesh);
                             self.source_label = file_label(&path);
                             self.sync_text_fields();
                             self.error = None;
@@ -336,13 +353,16 @@ impl Halftone {
             Message::Export => {
                 if self.source.is_loaded() {
                     let name = self.export_name();
-                    return Task::perform(save_svg(name), Message::ExportChosen);
+                    task = Task::perform(save_svg(name), Message::ExportChosen);
                 }
             }
             Message::ExportChosen(path) => {
                 if let Some(path) = path {
                     self.export(&path);
                 }
+            }
+            Message::PreviewReady(revision, outcome) => {
+                self.finish_preview(revision, outcome);
             }
 
             Message::PresetSelected(name) => {
@@ -431,10 +451,7 @@ impl Halftone {
             }
         }
 
-        if self.preview_dirty {
-            self.refresh_preview();
-        }
-        Task::none()
+        Task::batch([task, self.schedule_preview()])
     }
 
     /// Apply a settings mutation and mark the preview stale.
@@ -457,7 +474,7 @@ impl Halftone {
     }
 
     fn mark_dirty(&mut self) {
-        self.preview_dirty = true;
+        self.revision = self.revision.wrapping_add(1);
     }
 
     fn sync_text_fields(&mut self) {
@@ -484,31 +501,63 @@ impl Halftone {
         }
     }
 
-    fn refresh_preview(&mut self) {
-        self.preview_dirty = false;
-        let Some(job) = source::build_job(
-            &self.source,
-            &self.settings,
-            &self.camera,
-            Some(PREVIEW_MAX),
-        ) else {
-            self.preview = None;
-            return;
-        };
-        match pipeline::render(&job) {
-            Ok(result) => {
-                self.status = format!(
-                    "{}x{} px, {} shapes",
-                    result.width, result.height, result.shapes
-                );
-                self.preview = preview::rasterize_svg(&result.svg, PREVIEW_MAX);
-                self.error = None;
-            }
-            Err(error) => {
-                self.error = Some(error.to_string());
-                self.preview = None;
-            }
+    /// Start a background preview render when the current one is stale.
+    ///
+    /// Only one render runs at a time. Changes made while it runs just bump the
+    /// revision; the follow-up starts as soon as the running render finishes, so
+    /// the latest settings always win without a queue building up.
+    fn schedule_preview(&mut self) -> Task<Message> {
+        if self.preview_in_flight || self.revision == self.rendered_revision {
+            return Task::none();
         }
+        if !self.source.is_loaded() {
+            self.rendered_revision = self.revision;
+            self.preview = None;
+            return Task::none();
+        }
+        let source = self.source.clone();
+        let settings = self.settings.clone();
+        let camera = self.camera.clone();
+        let revision = self.revision;
+        self.rendered_revision = revision;
+        self.preview_in_flight = true;
+        Task::perform(
+            async move {
+                let Some(job) = source::build_job(&source, &settings, &camera, Some(PREVIEW_MAX))
+                else {
+                    return (
+                        revision,
+                        PreviewOutcome {
+                            preview: None,
+                            status: String::new(),
+                            error: Some("nothing to render".to_string()),
+                        },
+                    );
+                };
+                (revision, render_preview(job).await)
+            },
+            |(revision, outcome)| Message::PreviewReady(revision, outcome),
+        )
+    }
+
+    /// Apply a finished render, unless the settings moved on while it ran.
+    fn finish_preview(&mut self, revision: u64, outcome: PreviewOutcome) {
+        self.preview_in_flight = false;
+        if revision != self.revision {
+            return;
+        }
+        self.preview = outcome.preview;
+        if let Some(error) = outcome.error {
+            self.error = Some(error);
+        } else {
+            self.status = outcome.status;
+            self.error = None;
+        }
+    }
+
+    /// Label for the footer while background work is running.
+    fn busy_label(&self) -> Option<&'static str> {
+        self.preview_in_flight.then_some("Rendering...")
     }
 
     fn export(&mut self, path: &Path) {
@@ -597,9 +646,14 @@ impl Halftone {
     }
 
     fn footer(&self) -> Element<'_, Message> {
-        let message = match &self.error {
-            Some(error) => text(format!("Error: {error}")).color(Color::from_rgb(1.0, 0.45, 0.45)),
-            None => text(self.status.as_str()),
+        let message: Element<'_, Message> = match &self.error {
+            Some(error) => text(format!("Error: {error}"))
+                .color(Color::from_rgb(1.0, 0.45, 0.45))
+                .into(),
+            None => match self.busy_label() {
+                Some(label) => text(label).color(Color::from_rgb(0.55, 0.78, 1.0)).into(),
+                None => text(self.status.as_str()).into(),
+            },
         };
         let config_line = match &self.config_path {
             Some(path) => format!("config: {}", path.display()),
@@ -820,7 +874,7 @@ impl Halftone {
 
 impl Default for Halftone {
     fn default() -> Self {
-        Self::new(None)
+        Self::new(None).0
     }
 }
 
@@ -847,6 +901,28 @@ fn canvas_style(_theme: &Theme) -> container::Style {
 }
 
 /// Format a parameter value for its text box, trimming trailing zeros.
+/// Render and rasterize a preview job.
+///
+/// This is CPU work, so [`Halftone::schedule_preview`] runs it through
+/// `Task::perform` on the executor thread pool.
+async fn render_preview(job: Job) -> PreviewOutcome {
+    match pipeline::render(&job) {
+        Ok(result) => PreviewOutcome {
+            status: format!(
+                "{}x{} px, {} shapes",
+                result.width, result.height, result.shapes
+            ),
+            preview: preview::rasterize_svg(&result.svg, PREVIEW_MAX),
+            error: None,
+        },
+        Err(error) => PreviewOutcome {
+            preview: None,
+            status: String::new(),
+            error: Some(error.to_string()),
+        },
+    }
+}
+
 fn format_number(value: f32) -> String {
     if !value.is_finite() {
         return "0".to_string();
@@ -919,6 +995,36 @@ mod tests {
         raster
     }
 
+    fn image_source(raster: Raster) -> SourceKind {
+        SourceKind::image(source::ImageSource::new(raster))
+    }
+
+    fn tiny_preview() -> PreviewImage {
+        PreviewImage {
+            handle: iced::widget::image::Handle::from_rgba(1, 1, vec![0, 0, 0, 255]),
+        }
+    }
+
+    /// Render the current state synchronously, as the background task would.
+    fn render_now(app: &mut Halftone) {
+        let source = app.source.clone();
+        let settings = app.settings.clone();
+        let camera = app.camera.clone();
+        let revision = app.revision;
+        app.rendered_revision = revision;
+        app.preview_in_flight = true;
+        match source::build_job(&source, &settings, &camera, Some(PREVIEW_MAX)) {
+            Some(job) => {
+                let outcome = iced::futures::executor::block_on(render_preview(job));
+                app.finish_preview(revision, outcome);
+            }
+            None => {
+                app.preview = None;
+                app.preview_in_flight = false;
+            }
+        }
+    }
+
     #[test]
     fn opening_a_path_renders_a_preview() {
         let path = std::env::temp_dir().join(format!("halftone-open-{}.ppm", std::process::id()));
@@ -929,7 +1035,7 @@ mod tests {
         .unwrap();
         let mut app = Halftone::from_config(AppConfig::default());
         app.open_image(&path);
-        app.refresh_preview();
+        render_now(&mut app);
         assert!(app.preview.is_some());
         assert_eq!(
             app.source_label,
@@ -942,8 +1048,9 @@ mod tests {
     #[test]
     fn changing_settings_regenerates_preview() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.source = SourceKind::Image(solid(0, 32));
+        app.source = image_source(solid(0, 32));
         let _ = app.update(Message::ParamSlider(Param::CellSize, 8.0));
+        render_now(&mut app);
         assert!(app.preview.is_some());
         assert!(app.status.contains("shapes"), "status: {}", app.status);
         assert!(app.error.is_none(), "error: {:?}", app.error);
@@ -952,9 +1059,10 @@ mod tests {
     #[test]
     fn selecting_a_preset_updates_settings() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.source = SourceKind::Image(solid(120, 32));
+        app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.settings.style, HalftoneStyle::Lines);
+        render_now(&mut app);
         assert!(app.preview.is_some());
     }
 
@@ -971,7 +1079,7 @@ mod tests {
     #[test]
     fn dragging_rotates_only_meshes() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.source = SourceKind::Image(solid(255, 8));
+        app.source = image_source(solid(255, 8));
         let _ = app.update(Message::PreviewPressed);
         assert!(!app.dragging);
     }
@@ -995,10 +1103,11 @@ mod tests {
     #[test]
     fn typed_numbers_update_settings_and_preview() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.source = SourceKind::Image(solid(0, 32));
+        app.source = image_source(solid(0, 32));
         let _ = app.update(Message::ParamText(Param::CellSize, "8".to_string()));
         assert_eq!(app.settings.cell_size, 8.0);
         assert_eq!(app.param_text[Param::CellSize.index()], "8");
+        render_now(&mut app);
         assert!(app.preview.is_some());
         assert!(app.preset_name.is_none());
     }
@@ -1045,9 +1154,106 @@ mod tests {
     #[test]
     fn selecting_a_preset_refreshes_numbers_and_keeps_its_name() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.source = SourceKind::Image(solid(120, 32));
+        app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.preset_name.as_deref(), Some("ink"));
         assert_eq!(app.param_text[Param::CellSize.index()], "6");
+    }
+
+    #[test]
+    fn async_preview_renders_an_image() {
+        let source = image_source(solid(0, 32));
+        let job = source::build_job(
+            &source,
+            &HalftoneSettings::default(),
+            &Camera::default(),
+            Some(PREVIEW_MAX),
+        )
+        .unwrap();
+        let outcome = iced::futures::executor::block_on(render_preview(job));
+        assert!(outcome.preview.is_some());
+        assert!(outcome.error.is_none());
+        assert!(outcome.status.contains("shapes"));
+    }
+
+    #[test]
+    fn fresh_preview_results_apply() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.preview_in_flight = true;
+        app.finish_preview(
+            app.revision,
+            PreviewOutcome {
+                preview: Some(tiny_preview()),
+                status: "fresh".to_string(),
+                error: None,
+            },
+        );
+        assert!(app.preview.is_some());
+        assert_eq!(app.status, "fresh");
+        assert!(!app.preview_in_flight);
+        assert_eq!(app.busy_label(), None);
+    }
+
+    #[test]
+    fn stale_preview_results_are_dropped() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.status = "before".to_string();
+        let stale = app.revision;
+        app.mark_dirty();
+        app.preview_in_flight = true;
+        app.finish_preview(
+            stale,
+            PreviewOutcome {
+                preview: Some(tiny_preview()),
+                status: "stale".to_string(),
+                error: None,
+            },
+        );
+        assert!(app.preview.is_none());
+        assert_eq!(app.status, "before");
+        assert!(!app.preview_in_flight);
+    }
+
+    #[test]
+    fn changes_during_a_render_schedule_one_follow_up() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(0, 32));
+        app.mark_dirty();
+        let _ = app.schedule_preview();
+        assert!(app.preview_in_flight);
+        assert_eq!(app.busy_label(), Some("Rendering..."));
+        let first = app.rendered_revision;
+
+        app.mark_dirty();
+        let _ = app.schedule_preview();
+        // The change is pending; the running render is not replaced.
+        assert_eq!(app.rendered_revision, first);
+        assert!(app.preview_in_flight);
+
+        app.finish_preview(
+            first,
+            PreviewOutcome {
+                preview: None,
+                status: "stale".to_string(),
+                error: None,
+            },
+        );
+        assert!(!app.preview_in_flight);
+
+        // The next scheduling pass starts the latest revision.
+        let _ = app.schedule_preview();
+        assert!(app.preview_in_flight);
+        assert_eq!(app.rendered_revision, app.revision);
+
+        app.finish_preview(
+            app.revision,
+            PreviewOutcome {
+                preview: Some(tiny_preview()),
+                status: "fresh".to_string(),
+                error: None,
+            },
+        );
+        assert_eq!(app.busy_label(), None);
+        assert!(app.preview.is_some());
     }
 }

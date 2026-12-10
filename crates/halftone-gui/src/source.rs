@@ -1,8 +1,10 @@
 //! Source loading and job construction for the GUI.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use halftone_core::HalftoneSettings;
+use halftone_core::SCREEN_REFERENCE;
 use halftone_core::mesh::{self, Mesh};
 use halftone_core::pipeline::{Job, Source};
 use halftone_core::raster::Raster;
@@ -11,14 +13,45 @@ use halftone_core::render3d::{self, Camera};
 /// Default canvas for meshes, matching the pipeline.
 pub const MESH_DEFAULT_SIZE: u32 = 1024;
 
+/// A decoded image, with a small raster pre-fitted for previews.
+///
+/// Downscaling a large source with Lanczos is expensive, so it happens once at
+/// load time instead of on every parameter change.
+pub struct ImageSource {
+    /// Full-resolution pixels used for exports.
+    pub full: Raster,
+    /// Pixels fitted to the preview reference, used for interactive renders.
+    pub preview: Raster,
+}
+
+impl ImageSource {
+    /// Wrap a decoded raster, building the cached preview.
+    pub fn new(full: Raster) -> Self {
+        let (width, height) = fit_within(full.width, full.height, SCREEN_REFERENCE);
+        let preview = halftone_core::image_source::resize(&full, width, height);
+        Self { full, preview }
+    }
+}
+
 /// The loaded input, kept in memory so settings changes never re-read files.
+#[derive(Clone)]
 pub enum SourceKind {
     None,
-    Image(Raster),
-    Mesh(Mesh),
+    Image(Arc<ImageSource>),
+    Mesh(Arc<Mesh>),
 }
 
 impl SourceKind {
+    /// Wrap a decoded image.
+    pub fn image(source: ImageSource) -> Self {
+        Self::Image(Arc::new(source))
+    }
+
+    /// Wrap a loaded mesh.
+    pub fn mesh(mesh: Mesh) -> Self {
+        Self::Mesh(Arc::new(mesh))
+    }
+
     pub fn is_loaded(&self) -> bool {
         !matches!(self, Self::None)
     }
@@ -31,15 +64,17 @@ impl SourceKind {
     pub fn dimensions(&self) -> Option<(u32, u32)> {
         match self {
             Self::None => None,
-            Self::Image(raster) => Some((raster.width, raster.height)),
+            Self::Image(image) => Some((image.full.width, image.full.height)),
             Self::Mesh(_) => None,
         }
     }
 }
 
-/// Decode an image file into a raster.
-pub fn load_image(path: &Path) -> Result<Raster, String> {
-    halftone_core::image_source::load(path).map_err(|e| e.to_string())
+/// Decode an image file and build its preview cache.
+pub fn load_image(path: &Path) -> Result<ImageSource, String> {
+    halftone_core::image_source::load(path)
+        .map(ImageSource::new)
+        .map_err(|e| e.to_string())
 }
 
 /// Load an OBJ file into a mesh.
@@ -85,30 +120,34 @@ pub fn build_job(
     let mut settings = settings.clone();
     let source = match source {
         SourceKind::None => return None,
-        SourceKind::Image(raster) => {
-            let (w, h) = halftone_core::image_source::resolve_dimensions(
-                raster.width,
-                raster.height,
+        SourceKind::Image(image) => {
+            let (width, height) = halftone_core::image_source::resolve_dimensions(
+                image.full.width,
+                image.full.height,
                 settings.width,
                 settings.height,
             );
-            let (w, h) = match preview_max {
-                Some(max) => fit_within(w, h, max),
-                None => (w, h),
+            let (width, height, raster) = match preview_max {
+                Some(max) => {
+                    let (width, height) = fit_within(width, height, max);
+                    let raster = halftone_core::image_source::resize(&image.preview, width, height);
+                    (width, height, raster)
+                }
+                None => (width, height, image.full.clone()),
             };
-            settings.width = Some(w);
-            settings.height = Some(h);
-            Source::Raster(raster.clone())
+            settings.width = Some(width);
+            settings.height = Some(height);
+            Source::Raster(raster)
         }
         SourceKind::Mesh(mesh) => {
-            let (w, h) = mesh_dimensions(settings.width, settings.height);
-            let (w, h) = match preview_max {
-                Some(max) => fit_within(w, h, max),
-                None => (w, h),
+            let (width, height) = mesh_dimensions(settings.width, settings.height);
+            let (width, height) = match preview_max {
+                Some(max) => fit_within(width, height, max),
+                None => (width, height),
             };
-            settings.width = Some(w);
-            settings.height = Some(h);
-            Source::Raster(render3d::rasterize(mesh, camera, w, h))
+            settings.width = Some(width);
+            settings.height = Some(height);
+            Source::Raster(render3d::rasterize(mesh, camera, width, height))
         }
     };
     Some(Job {
@@ -122,6 +161,10 @@ pub fn build_job(
 mod tests {
     use super::*;
 
+    fn image(width: u32, height: u32) -> SourceKind {
+        SourceKind::image(ImageSource::new(Raster::new(width, height)))
+    }
+
     fn image_settings() -> HalftoneSettings {
         HalftoneSettings {
             width: Some(1000),
@@ -131,22 +174,70 @@ mod tests {
     }
 
     #[test]
+    fn preview_cache_is_fitted_to_the_reference() {
+        let source = ImageSource::new(Raster::new(1440, 1080));
+        assert_eq!((source.full.width, source.full.height), (1440, 1080));
+        assert_eq!((source.preview.width, source.preview.height), (720, 540));
+    }
+
+    #[test]
+    fn small_sources_are_not_upscaled_in_the_cache() {
+        let source = ImageSource::new(Raster::new(400, 200));
+        assert_eq!((source.preview.width, source.preview.height), (400, 200));
+    }
+
+    #[test]
     fn preview_fits_the_requested_canvas() {
-        let source = SourceKind::Image(Raster::new(400, 200));
+        let source = image(400, 200);
         let job = build_job(&source, &image_settings(), &Camera::default(), Some(720)).unwrap();
         assert_eq!(
             (job.settings.width, job.settings.height),
             (Some(720), Some(720))
         );
+        match job.source {
+            Source::Raster(raster) => assert_eq!((raster.width, raster.height), (720, 720)),
+            other => panic!("unexpected source: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn preview_uses_the_cached_raster() {
+        let source = image(2500, 1500);
+        let job = build_job(
+            &source,
+            &HalftoneSettings::default(),
+            &Camera::default(),
+            Some(720),
+        )
+        .unwrap();
+        assert_eq!(
+            (job.settings.width, job.settings.height),
+            (Some(720), Some(432))
+        );
+        match job.source {
+            Source::Raster(raster) => assert_eq!((raster.width, raster.height), (720, 432)),
+            other => panic!("unexpected source: {other:?}"),
+        }
+        // The full-resolution pixels are preserved for exports.
+        match &source {
+            SourceKind::Image(image) => {
+                assert_eq!((image.full.width, image.full.height), (2500, 1500));
+            }
+            _ => unreachable!(),
+        }
     }
 
     #[test]
     fn export_keeps_the_requested_canvas() {
-        let source = SourceKind::Image(Raster::new(400, 200));
+        let source = image(400, 200);
         let job = build_job(&source, &image_settings(), &Camera::default(), None).unwrap();
         assert_eq!(
             (job.settings.width, job.settings.height),
             (Some(1000), Some(1000))
         );
+        match job.source {
+            Source::Raster(raster) => assert_eq!((raster.width, raster.height), (400, 200)),
+            other => panic!("unexpected source: {other:?}"),
+        }
     }
 }

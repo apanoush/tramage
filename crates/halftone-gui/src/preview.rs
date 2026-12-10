@@ -6,8 +6,15 @@
 use iced::widget::image::Handle;
 
 /// A ready-to-display preview image.
+#[derive(Clone)]
 pub struct PreviewImage {
     pub handle: Handle,
+}
+
+impl std::fmt::Debug for PreviewImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreviewImage")
+    }
 }
 
 /// Rasterize an SVG, scaled so its longest side is at most `max` pixels.
