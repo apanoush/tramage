@@ -35,6 +35,8 @@ classic screen angles.
 
 Dot and line patterns are laid out on a lattice rotated by the screen angle.
 
+`cell_size` is expressed in pixels at the `SCREEN_REFERENCE` (720 px) long side. `pipeline::build_layers` scales it by `max(1, long_side / 720)`, so canvases larger than the reference keep the same number of cells across the image and the GUI preview stays a downscale of the export. Canvases at or below the reference use the literal cell size. See [decisions/0005](decisions/0005-reference-scaled-cell-size.md).
+
 - `halftone::grid::CellGrid` maps every source pixel to a rotated square cell,
   accumulates coverage, and reports the mean per cell. The dot radius is derived
   from the cell area, so the printed density tracks the image without any manual

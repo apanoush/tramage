@@ -16,7 +16,7 @@ use crate::shape::Geometry;
 /// Parameters shared by the pattern generators.
 #[derive(Clone, Copy, Debug)]
 pub struct PatternOptions {
-    /// Cell size (or line spacing) in pixels.
+    /// Cell size (or line spacing) in output pixels.
     pub cell: f32,
     /// Screen angle in degrees.
     pub angle: f32,

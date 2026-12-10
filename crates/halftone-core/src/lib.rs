@@ -26,5 +26,7 @@ pub mod pipeline;
 pub use color::Rgba;
 pub use error::{Error, Result};
 pub use preset::AppConfig;
-pub use settings::{ColorMode, DotShape, HalftoneSettings, HalftoneStyle, SettingsPatch};
+pub use settings::{
+    ColorMode, DotShape, HalftoneSettings, HalftoneStyle, SCREEN_REFERENCE, SettingsPatch,
+};
 pub use shape::{Geometry, Layer};

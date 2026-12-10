@@ -8,6 +8,15 @@ use serde::{Deserialize, Serialize};
 use crate::color::Rgba;
 use crate::error::{Error, Result};
 
+/// Long side of the reference canvas for [`HalftoneSettings::cell_size`], in
+/// pixels.
+///
+/// `cell_size` is expressed against this canvas. Larger outputs scale the cell
+/// up proportionally so a preset keeps the same screen frequency (dots per
+/// image) at every resolution. The GUI uses the same value as its preview cap,
+/// which keeps the preview a true downscale of the export.
+pub const SCREEN_REFERENCE: u32 = 720;
+
 /// Halftone pattern family.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -130,7 +139,11 @@ impl fmt::Display for ColorMode {
 #[serde(default)]
 pub struct HalftoneSettings {
     pub style: HalftoneStyle,
-    /// Halftone cell size in output pixels.
+    /// Halftone cell size in pixels at the reference canvas long side
+    /// ([`SCREEN_REFERENCE`]).
+    ///
+    /// Canvases larger than the reference scale the effective cell up so the
+    /// pattern keeps the same number of dots across the image.
     pub cell_size: f32,
     pub dot_shape: DotShape,
     /// Screen angle in degrees.

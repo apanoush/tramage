@@ -10,7 +10,7 @@ use crate::image_source;
 use crate::mesh;
 use crate::raster::Raster;
 use crate::render3d::{self, Camera};
-use crate::settings::{ColorMode, HalftoneSettings};
+use crate::settings::{ColorMode, HalftoneSettings, SCREEN_REFERENCE};
 use crate::shape::Layer;
 use crate::svg::SvgDoc;
 use crate::tone::Tone;
@@ -122,8 +122,20 @@ fn mesh_canvas(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
     }
 }
 
+/// Cell size in output pixels, scaled from the reference canvas.
+///
+/// Canvases at or below [`SCREEN_REFERENCE`] keep the literal cell size so
+/// small images stay sharp; larger canvases scale it up so the pattern keeps
+/// the same number of cells across the image.
+fn effective_cell_size(settings: &HalftoneSettings, raster: &Raster) -> f32 {
+    let long_side = raster.width.max(raster.height) as f32;
+    let scale = (long_side / SCREEN_REFERENCE as f32).max(1.0);
+    settings.cell_size * scale
+}
+
 /// Build the ink layers for a raster.
 pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -> Vec<Layer> {
+    let cell = effective_cell_size(settings, raster);
     match settings.color_mode {
         ColorMode::Mono => {
             let map = CoverageMap::mono(raster, tone);
@@ -131,7 +143,7 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
                 settings.style,
                 &map,
                 PatternOptions {
-                    cell: settings.cell_size,
+                    cell,
                     angle: settings.angle,
                     shape: settings.dot_shape,
                     max_scale: settings.max_dot_scale,
@@ -158,7 +170,7 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
                         settings.style,
                         map,
                         PatternOptions {
-                            cell: settings.cell_size,
+                            cell,
                             angle: settings.angle + offsets[index],
                             shape: settings.dot_shape,
                             max_scale: settings.max_dot_scale,
@@ -200,12 +212,60 @@ mod tests {
         }
     }
 
+    /// A square black canvas at `size` px, for screen-frequency tests.
+    fn solid_job(size: u32, cell_size: f32) -> Job {
+        Job {
+            source: Source::Raster(solid(0, 8)),
+            settings: HalftoneSettings {
+                width: Some(size),
+                height: Some(size),
+                cell_size,
+                angle: 0.0,
+                ..HalftoneSettings::default()
+            },
+            camera: Camera::default(),
+        }
+    }
+
     #[test]
     fn black_image_gives_dots() {
         let result = render(&job(solid(0, 8))).unwrap();
         assert_eq!(result.shapes, 4);
         assert!(result.svg.contains("<circle"));
         assert!(result.svg.contains("viewBox=\"0 0 8 8\""));
+    }
+
+    #[test]
+    fn cell_size_scales_with_the_reference_canvas() {
+        let settings = HalftoneSettings {
+            cell_size: 6.0,
+            ..HalftoneSettings::default()
+        };
+        let at_reference = effective_cell_size(&settings, &Raster::new(SCREEN_REFERENCE, 9));
+        let above = effective_cell_size(&settings, &Raster::new(SCREEN_REFERENCE * 2, 9));
+        let below = effective_cell_size(&settings, &Raster::new(SCREEN_REFERENCE / 2, 9));
+        assert_eq!(at_reference, 6.0);
+        assert_eq!(above, 12.0);
+        // Small canvases keep the literal cell size so they stay sharp.
+        assert_eq!(below, 6.0);
+    }
+
+    #[test]
+    fn large_canvases_keep_the_same_cell_count() {
+        let reference = solid_job(SCREEN_REFERENCE, 6.0);
+        let large = solid_job(SCREEN_REFERENCE * 2, 6.0);
+        let reference = render(&reference).unwrap();
+        let large = render(&large).unwrap();
+        let ratio = large.shapes as f32 / reference.shapes as f32;
+        assert!((ratio - 1.0).abs() < 0.05, "shape ratio was {ratio}");
+    }
+
+    #[test]
+    fn small_canvases_are_not_scaled() {
+        let small = render(&solid_job(SCREEN_REFERENCE / 2, 6.0)).unwrap();
+        let reference = render(&solid_job(SCREEN_REFERENCE, 6.0)).unwrap();
+        let ratio = reference.shapes as f32 / small.shapes as f32;
+        assert!((ratio - 4.0).abs() < 0.4, "shape ratio was {ratio}");
     }
 
     #[test]

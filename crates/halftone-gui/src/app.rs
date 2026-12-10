@@ -1,11 +1,14 @@
 //! Application state, messages and view.
 
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use halftone_core::config;
 use halftone_core::pipeline;
 use halftone_core::render3d::Camera;
-use halftone_core::{AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba};
+use halftone_core::{
+    AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba, SCREEN_REFERENCE,
+};
 use iced::widget::{
     button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable, slider,
     space, text, text_input,
@@ -16,7 +19,10 @@ use crate::preview::{self, PreviewImage};
 use crate::source::{self, SourceKind};
 
 /// Longest side of the preview canvas, in pixels.
-const PREVIEW_MAX: u32 = 720;
+///
+/// Must match the engine's screen reference so the preview stays a faithful
+/// downscale of the exported SVG.
+const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
 const STYLES: [HalftoneStyle; 5] = [
     HalftoneStyle::Dots,
@@ -34,6 +40,145 @@ const SHAPES: [DotShape; 5] = [
 ];
 const COLOR_MODES: [ColorMode; 2] = [ColorMode::Mono, ColorMode::Cmyk];
 const BAYER_SIZES: [u8; 2] = [4, 8];
+
+/// A numeric parameter controlled by a slider and a text box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Param {
+    CellSize,
+    Angle,
+    MaxDotScale,
+    Contrast,
+    Brightness,
+    Gamma,
+    RotX,
+    RotY,
+    RotZ,
+    Zoom,
+    Ambient,
+    Fov,
+}
+
+/// Number of variants in [`Param`].
+const PARAM_COUNT: usize = 12;
+
+impl Param {
+    /// Every numeric parameter, in display order.
+    const ALL: [Self; PARAM_COUNT] = [
+        Self::CellSize,
+        Self::Angle,
+        Self::MaxDotScale,
+        Self::Contrast,
+        Self::Brightness,
+        Self::Gamma,
+        Self::RotX,
+        Self::RotY,
+        Self::RotZ,
+        Self::Zoom,
+        Self::Ambient,
+        Self::Fov,
+    ];
+
+    /// Array index for per-parameter state.
+    fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Whether the parameter belongs to the mesh camera.
+    fn is_camera(self) -> bool {
+        matches!(
+            self,
+            Self::RotX | Self::RotY | Self::RotZ | Self::Zoom | Self::Ambient | Self::Fov
+        )
+    }
+
+    /// Label shown above the control.
+    fn label(self) -> &'static str {
+        match self {
+            Self::CellSize => "Cell size",
+            Self::Angle => "Angle",
+            Self::MaxDotScale => "Dot scale",
+            Self::Contrast => "Contrast",
+            Self::Brightness => "Brightness",
+            Self::Gamma => "Gamma",
+            Self::RotX => "Rotate X",
+            Self::RotY => "Rotate Y",
+            Self::RotZ => "Rotate Z",
+            Self::Zoom => "Zoom",
+            Self::Ambient => "Ambient",
+            Self::Fov => "FOV",
+        }
+    }
+
+    /// Slider range.
+    fn range(self) -> RangeInclusive<f32> {
+        match self {
+            Self::CellSize => 2.0..=40.0,
+            Self::Angle | Self::RotX | Self::RotY | Self::RotZ => -180.0..=180.0,
+            Self::MaxDotScale => 0.2..=1.6,
+            Self::Contrast => 0.2..=2.5,
+            Self::Brightness => -0.5..=0.5,
+            Self::Gamma => 0.3..=3.0,
+            Self::Zoom => 0.2..=3.0,
+            Self::Ambient => 0.0..=1.0,
+            Self::Fov => 20.0..=90.0,
+        }
+    }
+
+    /// Slider step, also used to snap typed values.
+    fn step(self) -> f32 {
+        match self {
+            Self::CellSize => 0.5,
+            Self::Angle | Self::RotX | Self::RotY | Self::RotZ | Self::Fov => 1.0,
+            Self::MaxDotScale | Self::Contrast | Self::Gamma | Self::Zoom => 0.05,
+            Self::Brightness => 0.01,
+            Self::Ambient => 0.02,
+        }
+    }
+
+    /// Current value.
+    fn value(self, settings: &HalftoneSettings, camera: &Camera) -> f32 {
+        match self {
+            Self::CellSize => settings.cell_size,
+            Self::Angle => settings.angle,
+            Self::MaxDotScale => settings.max_dot_scale,
+            Self::Contrast => settings.contrast,
+            Self::Brightness => settings.brightness,
+            Self::Gamma => settings.gamma,
+            Self::RotX => camera.rotation[0],
+            Self::RotY => camera.rotation[1],
+            Self::RotZ => camera.rotation[2],
+            Self::Zoom => camera.zoom,
+            Self::Ambient => camera.ambient,
+            Self::Fov => camera.fov,
+        }
+    }
+
+    /// Store a value, clamped to [`Param::range`].
+    fn set(self, settings: &mut HalftoneSettings, camera: &mut Camera, value: f32) {
+        let range = self.range();
+        let value = value.clamp(*range.start(), *range.end());
+        match self {
+            Self::CellSize => settings.cell_size = value,
+            Self::Angle => settings.angle = value,
+            Self::MaxDotScale => settings.max_dot_scale = value,
+            Self::Contrast => settings.contrast = value,
+            Self::Brightness => settings.brightness = value,
+            Self::Gamma => settings.gamma = value,
+            Self::RotX => camera.rotation[0] = value,
+            Self::RotY => camera.rotation[1] = value,
+            Self::RotZ => camera.rotation[2] = value,
+            Self::Zoom => camera.zoom = value,
+            Self::Ambient => camera.ambient = value,
+            Self::Fov => camera.fov = value,
+        }
+    }
+
+    /// Round a typed value to the slider step.
+    fn snap(self, value: f32) -> f32 {
+        let step = self.step();
+        (value / step).round() * step
+    }
+}
 
 /// All events the UI can produce.
 #[derive(Clone, Debug)]
@@ -53,24 +198,14 @@ pub enum Message {
     ShapeSelected(DotShape),
     ColorModeSelected(ColorMode),
     BayerSizeSelected(u8),
-    CellSizeChanged(f32),
-    AngleChanged(f32),
-    MaxDotScaleChanged(f32),
     InvertToggled(bool),
-    ContrastChanged(f32),
-    BrightnessChanged(f32),
-    GammaChanged(f32),
+    ParamSlider(Param, f32),
+    ParamText(Param, String),
+    ParamSubmit(Param),
     ForegroundChanged(String),
     BackgroundChanged(String),
     WidthChanged(String),
     HeightChanged(String),
-
-    RotXChanged(f32),
-    RotYChanged(f32),
-    RotZChanged(f32),
-    ZoomChanged(f32),
-    AmbientChanged(f32),
-    FovChanged(f32),
 
     PreviewPressed,
     PreviewReleased,
@@ -96,6 +231,7 @@ pub struct Halftone {
     background_text: String,
     width_text: String,
     height_text: String,
+    param_text: [String; PARAM_COUNT],
     config_path: Option<PathBuf>,
     status: String,
     error: Option<String>,
@@ -124,8 +260,6 @@ impl Halftone {
             Ok(raster) => {
                 self.source = SourceKind::Image(raster);
                 self.source_label = file_label(path);
-                self.settings.width = None;
-                self.settings.height = None;
                 self.sync_text_fields();
                 self.error = None;
                 self.mark_dirty();
@@ -139,6 +273,8 @@ impl Halftone {
     /// Used by tests so they do not depend on the ambient user config.
     pub fn from_config(config: AppConfig) -> Self {
         let settings = config.resolve(&config.default_preset).unwrap_or_default();
+        let camera = Camera::default();
+        let param_text = Param::ALL.map(|param| format_number(param.value(&settings, &camera)));
         let presets = config
             .preset_names()
             .into_iter()
@@ -149,7 +285,7 @@ impl Halftone {
             config,
             presets,
             settings,
-            camera: Camera::default(),
+            camera,
             source: SourceKind::None,
             source_label: String::from("no source"),
             preview: None,
@@ -161,6 +297,7 @@ impl Halftone {
             background_text: String::new(),
             width_text: String::new(),
             height_text: String::new(),
+            param_text,
             config_path: config::user_config_path(),
             status: String::from("Open an image or an OBJ mesh to begin."),
             error: None,
@@ -188,8 +325,6 @@ impl Halftone {
                         Ok(mesh) => {
                             self.source = SourceKind::Mesh(mesh);
                             self.source_label = file_label(&path);
-                            self.settings.width = None;
-                            self.settings.height = None;
                             self.sync_text_fields();
                             self.error = None;
                             self.mark_dirty();
@@ -226,13 +361,24 @@ impl Halftone {
             Message::ShapeSelected(value) => self.edit(|s| s.dot_shape = value),
             Message::ColorModeSelected(value) => self.edit(|s| s.color_mode = value),
             Message::BayerSizeSelected(value) => self.edit(|s| s.bayer_size = value),
-            Message::CellSizeChanged(value) => self.edit(|s| s.cell_size = value),
-            Message::AngleChanged(value) => self.edit(|s| s.angle = value),
-            Message::MaxDotScaleChanged(value) => self.edit(|s| s.max_dot_scale = value),
             Message::InvertToggled(value) => self.edit(|s| s.invert = value),
-            Message::ContrastChanged(value) => self.edit(|s| s.contrast = value),
-            Message::BrightnessChanged(value) => self.edit(|s| s.brightness = value),
-            Message::GammaChanged(value) => self.edit(|s| s.gamma = value),
+            Message::ParamSlider(param, value) => {
+                self.apply_param(param, value);
+                self.param_text[param.index()] =
+                    format_number(param.value(&self.settings, &self.camera));
+            }
+            Message::ParamText(param, text) => {
+                self.param_text[param.index()] = text.clone();
+                if let Ok(value) = text.trim().parse::<f32>() {
+                    if value.is_finite() {
+                        self.apply_param(param, param.snap(value));
+                    }
+                }
+            }
+            Message::ParamSubmit(param) => {
+                self.param_text[param.index()] =
+                    format_number(param.value(&self.settings, &self.camera));
+            }
             Message::ForegroundChanged(value) => {
                 self.foreground_text = value;
                 if let Some(color) = Rgba::from_hex(&self.foreground_text) {
@@ -248,27 +394,13 @@ impl Halftone {
             Message::WidthChanged(value) => {
                 self.width_text = value;
                 self.settings.width = parse_dimension(&self.width_text);
+                self.preset_name = None;
                 self.mark_dirty();
             }
             Message::HeightChanged(value) => {
                 self.height_text = value;
                 self.settings.height = parse_dimension(&self.height_text);
-                self.mark_dirty();
-            }
-
-            Message::RotXChanged(value) => self.set_rotation(0, value),
-            Message::RotYChanged(value) => self.set_rotation(1, value),
-            Message::RotZChanged(value) => self.set_rotation(2, value),
-            Message::ZoomChanged(value) => {
-                self.camera.zoom = value;
-                self.mark_dirty();
-            }
-            Message::AmbientChanged(value) => {
-                self.camera.ambient = value;
-                self.mark_dirty();
-            }
-            Message::FovChanged(value) => {
-                self.camera.fov = value;
+                self.preset_name = None;
                 self.mark_dirty();
             }
 
@@ -288,6 +420,10 @@ impl Halftone {
                         self.camera.rotation[1] += dx * 0.4;
                         self.camera.rotation[0] =
                             (self.camera.rotation[0] - dy * 0.4).clamp(-89.0, 89.0);
+                        self.param_text[Param::RotX.index()] =
+                            format_number(self.camera.rotation[0]);
+                        self.param_text[Param::RotY.index()] =
+                            format_number(self.camera.rotation[1]);
                         self.mark_dirty();
                     }
                     self.last_point = Some(point);
@@ -308,14 +444,20 @@ impl Halftone {
         self.mark_dirty();
     }
 
-    fn set_rotation(&mut self, axis: usize, value: f32) {
-        self.camera.rotation[axis] = value;
+    /// Apply a numeric parameter and mark the preview stale.
+    ///
+    /// Editing a settings field drops the preset selection; moving the mesh
+    /// camera does not, because camera state is not part of a preset.
+    fn apply_param(&mut self, param: Param, value: f32) {
+        param.set(&mut self.settings, &mut self.camera, value);
+        if !param.is_camera() {
+            self.preset_name = None;
+        }
         self.mark_dirty();
     }
 
     fn mark_dirty(&mut self) {
         self.preview_dirty = true;
-        self.preset_name = None;
     }
 
     fn sync_text_fields(&mut self) {
@@ -331,6 +473,15 @@ impl Halftone {
             .height
             .map(|v| v.to_string())
             .unwrap_or_default();
+        self.sync_param_texts();
+    }
+
+    /// Refresh every numeric text box from the current settings and camera.
+    fn sync_param_texts(&mut self) {
+        for param in Param::ALL {
+            let value = param.value(&self.settings, &self.camera);
+            self.param_text[param.index()] = format_number(value);
+        }
     }
 
     fn refresh_preview(&mut self) {
@@ -523,28 +674,9 @@ impl Halftone {
                 )
                 .width(Length::Fill)
             ),
-            labeled(
-                "Cell size",
-                slider(
-                    2.0..=40.0,
-                    self.settings.cell_size,
-                    Message::CellSizeChanged
-                )
-                .step(0.5_f32)
-            ),
-            labeled(
-                "Angle",
-                slider(-180.0..=180.0, self.settings.angle, Message::AngleChanged).step(1.0_f32)
-            ),
-            labeled(
-                "Dot scale",
-                slider(
-                    0.2..=1.6,
-                    self.settings.max_dot_scale,
-                    Message::MaxDotScaleChanged
-                )
-                .step(0.05_f32)
-            ),
+            self.param_row(Param::CellSize),
+            self.param_row(Param::Angle),
+            self.param_row(Param::MaxDotScale),
         ]
         .spacing(8);
         if self.settings.style == HalftoneStyle::Ordered {
@@ -564,24 +696,9 @@ impl Halftone {
         sections = sections.push(section(
             "Tone",
             column![
-                labeled(
-                    "Contrast",
-                    slider(0.2..=2.5, self.settings.contrast, Message::ContrastChanged)
-                        .step(0.05_f32)
-                ),
-                labeled(
-                    "Brightness",
-                    slider(
-                        -0.5..=0.5,
-                        self.settings.brightness,
-                        Message::BrightnessChanged
-                    )
-                    .step(0.01_f32)
-                ),
-                labeled(
-                    "Gamma",
-                    slider(0.3..=3.0, self.settings.gamma, Message::GammaChanged).step(0.05_f32)
-                ),
+                self.param_row(Param::Contrast),
+                self.param_row(Param::Brightness),
+                self.param_row(Param::Gamma),
                 checkbox(self.settings.invert)
                     .label("Invert source")
                     .on_toggle(Message::InvertToggled),
@@ -633,46 +750,12 @@ impl Halftone {
                 "Camera",
                 column![
                     text("Drag the preview to rotate.").size(12),
-                    labeled(
-                        "Rotate X",
-                        slider(
-                            -180.0..=180.0,
-                            self.camera.rotation[0],
-                            Message::RotXChanged
-                        )
-                        .step(1.0_f32)
-                    ),
-                    labeled(
-                        "Rotate Y",
-                        slider(
-                            -180.0..=180.0,
-                            self.camera.rotation[1],
-                            Message::RotYChanged
-                        )
-                        .step(1.0_f32)
-                    ),
-                    labeled(
-                        "Rotate Z",
-                        slider(
-                            -180.0..=180.0,
-                            self.camera.rotation[2],
-                            Message::RotZChanged
-                        )
-                        .step(1.0_f32)
-                    ),
-                    labeled(
-                        "Zoom",
-                        slider(0.2..=3.0, self.camera.zoom, Message::ZoomChanged).step(0.05_f32)
-                    ),
-                    labeled(
-                        "Ambient",
-                        slider(0.0..=1.0, self.camera.ambient, Message::AmbientChanged)
-                            .step(0.02_f32)
-                    ),
-                    labeled(
-                        "FOV",
-                        slider(20.0..=90.0, self.camera.fov, Message::FovChanged).step(1.0_f32)
-                    ),
+                    self.param_row(Param::RotX),
+                    self.param_row(Param::RotY),
+                    self.param_row(Param::RotZ),
+                    self.param_row(Param::Zoom),
+                    self.param_row(Param::Ambient),
+                    self.param_row(Param::Fov),
                 ]
                 .spacing(8)
                 .into(),
@@ -680,6 +763,29 @@ impl Halftone {
         }
 
         sections.into()
+    }
+
+    /// A slider paired with an editable numeric text box.
+    fn param_row(&self, param: Param) -> Element<'_, Message> {
+        let value = param.value(&self.settings, &self.camera);
+        column![
+            text(param.label()).size(13),
+            row![
+                slider(param.range(), value, move |v| Message::ParamSlider(
+                    param, v
+                ))
+                .step(param.step())
+                .width(Length::Fill),
+                text_input("", self.param_text[param.index()].as_str())
+                    .on_input(move |text| Message::ParamText(param, text))
+                    .on_submit(Message::ParamSubmit(param))
+                    .width(68),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(3)
+        .into()
     }
 
     fn canvas(&self) -> Element<'_, Message> {
@@ -737,6 +843,20 @@ fn canvas_style(_theme: &Theme) -> container::Style {
             radius: 6.0_f32.into(),
         },
         ..container::Style::default()
+    }
+}
+
+/// Format a parameter value for its text box, trimming trailing zeros.
+fn format_number(value: f32) -> String {
+    if !value.is_finite() {
+        return "0".to_string();
+    }
+    let text = format!("{value:.2}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text.is_empty() || text == "-0" {
+        "0".to_string()
+    } else {
+        text.to_string()
     }
 }
 
@@ -823,7 +943,7 @@ mod tests {
     fn changing_settings_regenerates_preview() {
         let mut app = Halftone::from_config(AppConfig::default());
         app.source = SourceKind::Image(solid(0, 32));
-        let _ = app.update(Message::CellSizeChanged(8.0));
+        let _ = app.update(Message::ParamSlider(Param::CellSize, 8.0));
         assert!(app.preview.is_some());
         assert!(app.status.contains("shapes"), "status: {}", app.status);
         assert!(app.error.is_none(), "error: {:?}", app.error);
@@ -854,5 +974,80 @@ mod tests {
         app.source = SourceKind::Image(solid(255, 8));
         let _ = app.update(Message::PreviewPressed);
         assert!(!app.dragging);
+    }
+
+    #[test]
+    fn formats_numbers_without_trailing_zeros() {
+        assert_eq!(format_number(6.0), "6");
+        assert_eq!(format_number(12.5), "12.5");
+        assert_eq!(format_number(-0.0), "0");
+        assert_eq!(format_number(f32::NAN), "0");
+    }
+
+    #[test]
+    fn numeric_text_starts_from_settings() {
+        let app = Halftone::from_config(AppConfig::default());
+        // The default preset resolves to a 6 px cell and a 45 degree screen.
+        assert_eq!(app.param_text[Param::CellSize.index()], "6");
+        assert_eq!(app.param_text[Param::Angle.index()], "45");
+    }
+
+    #[test]
+    fn typed_numbers_update_settings_and_preview() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = SourceKind::Image(solid(0, 32));
+        let _ = app.update(Message::ParamText(Param::CellSize, "8".to_string()));
+        assert_eq!(app.settings.cell_size, 8.0);
+        assert_eq!(app.param_text[Param::CellSize.index()], "8");
+        assert!(app.preview.is_some());
+        assert!(app.preset_name.is_none());
+    }
+
+    #[test]
+    fn invalid_numbers_keep_the_previous_value() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        let before = app.settings.cell_size;
+        for text in ["", "abc", "-", "1.2.3"] {
+            let _ = app.update(Message::ParamText(Param::CellSize, text.to_string()));
+            assert_eq!(app.settings.cell_size, before, "text {text:?}");
+        }
+    }
+
+    #[test]
+    fn typed_numbers_are_snapped_and_clamped() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        let _ = app.update(Message::ParamText(Param::CellSize, "12.34".to_string()));
+        assert_eq!(app.settings.cell_size, 12.5);
+        let _ = app.update(Message::ParamSubmit(Param::CellSize));
+        assert_eq!(app.param_text[Param::CellSize.index()], "12.5");
+        let _ = app.update(Message::ParamText(Param::CellSize, "999".to_string()));
+        assert_eq!(app.settings.cell_size, 40.0);
+        let _ = app.update(Message::ParamText(Param::Contrast, "-5".to_string()));
+        assert_eq!(app.settings.contrast, 0.2);
+    }
+
+    #[test]
+    fn slider_moves_refresh_the_number_box() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        let _ = app.update(Message::ParamSlider(Param::Angle, 30.0));
+        assert_eq!(app.param_text[Param::Angle.index()], "30");
+    }
+
+    #[test]
+    fn camera_moves_keep_the_preset_selection() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        let _ = app.update(Message::PresetSelected("classic".to_string()));
+        let _ = app.update(Message::ParamSlider(Param::RotX, 10.0));
+        assert_eq!(app.camera.rotation[0], 10.0);
+        assert_eq!(app.preset_name.as_deref(), Some("classic"));
+    }
+
+    #[test]
+    fn selecting_a_preset_refreshes_numbers_and_keeps_its_name() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = SourceKind::Image(solid(120, 32));
+        let _ = app.update(Message::PresetSelected("ink".to_string()));
+        assert_eq!(app.preset_name.as_deref(), Some("ink"));
+        assert_eq!(app.param_text[Param::CellSize.index()], "6");
     }
 }

@@ -1,5 +1,7 @@
 # 0003 Pixel-based canvas for version 1
 
+> Superseded in part by [0005](0005-reference-scaled-cell-size.md): `cell_size` is now expressed against a 720 px reference canvas so the preview and the export keep the same screen frequency.
+
 ## Context
 
 "Size" in halftoning is ambiguous. For print work it means a physical size (for

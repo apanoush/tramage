@@ -9,3 +9,4 @@
 - [0002 Hand-written SVG writer](decisions/0002-hand-written-svg-writer.md)
 - [0003 Pixel-based canvas for v1](decisions/0003-pixel-based-canvas.md)
 - [0004 Configuration locations](decisions/0004-config-locations.md)
+- [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)

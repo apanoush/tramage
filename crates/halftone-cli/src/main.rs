@@ -78,7 +78,7 @@ struct SettingsOverrides {
     /// Halftone pattern.
     #[arg(long, value_enum)]
     style: Option<StyleArg>,
-    /// Cell size in pixels.
+    /// Cell size in reference pixels (720 px canvas long side).
     #[arg(long)]
     cell_size: Option<f32>,
     /// AM dot shape.

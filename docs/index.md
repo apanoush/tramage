@@ -10,6 +10,7 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0002 Hand-written SVG writer](decisions/0002-hand-written-svg-writer.md)
   - [0003 Pixel-based canvas for v1](decisions/0003-pixel-based-canvas.md)
   - [0004 Configuration locations](decisions/0004-config-locations.md)
+  - [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)
 
 ## Packages
 
@@ -41,6 +42,4 @@ overrides, and calls `pipeline::render`.
 
 ### halftone-gui
 
-The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory,
-rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact
-preview. For meshes it calls the rasterizer directly and supports drag rotation.
+The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. Every slider has a numeric text box. For meshes it calls the rasterizer directly and supports drag rotation.

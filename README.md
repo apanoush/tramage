@@ -105,11 +105,7 @@ cargo run -p halftone-gui
 cargo run -p halftone-gui -- --open photo.png
 ```
 
-Without `--open`, the GUI starts empty and the Open image and Open mesh
-buttons load a source. The left panel holds every setting. The preview is
-rasterized from the exact SVG that will be exported, so it is
-what-you-see-is-what-you-get. With an OBJ loaded, drag the preview to rotate
-the model. `Export SVG` writes the full-resolution result.
+Without `--open`, the GUI starts empty and the Open image and Open mesh buttons load a source. The left panel holds every setting. Every slider has a text box next to it, so values can be typed exactly. The preview is rasterized from the same geometry that will be exported and is capped at 720 px on the long side; the engine scales cell sizes to that reference, so the preview is a true downscale of the result. With an OBJ loaded, drag the preview to rotate the model. `Export SVG` writes the full-resolution result.
 
 ## Configuration
 
@@ -135,6 +131,8 @@ cell_size = 5.0
 angle = 0.0
 foreground = "#1b4f9c"
 ```
+
+`cell_size` is in pixels at the 720 px reference long side. Canvases larger than that scale the cell up automatically, so a preset keeps the same number of dots across the image instead of turning into a finer pattern. See [decisions/0005](docs/decisions/0005-reference-scaled-cell-size.md).
 
 Colors are hex strings (`#rrggbb` or `#rrggbbaa`, and `none` for transparent).
 

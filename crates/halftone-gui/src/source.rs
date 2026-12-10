@@ -86,11 +86,18 @@ pub fn build_job(
     let source = match source {
         SourceKind::None => return None,
         SourceKind::Image(raster) => {
-            if let Some(max) = preview_max {
-                let (w, h) = fit_within(raster.width, raster.height, max);
-                settings.width = Some(w);
-                settings.height = Some(h);
-            }
+            let (w, h) = halftone_core::image_source::resolve_dimensions(
+                raster.width,
+                raster.height,
+                settings.width,
+                settings.height,
+            );
+            let (w, h) = match preview_max {
+                Some(max) => fit_within(w, h, max),
+                None => (w, h),
+            };
+            settings.width = Some(w);
+            settings.height = Some(h);
             Source::Raster(raster.clone())
         }
         SourceKind::Mesh(mesh) => {
@@ -109,4 +116,37 @@ pub fn build_job(
         settings,
         camera: camera.clone(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image_settings() -> HalftoneSettings {
+        HalftoneSettings {
+            width: Some(1000),
+            height: Some(1000),
+            ..HalftoneSettings::default()
+        }
+    }
+
+    #[test]
+    fn preview_fits_the_requested_canvas() {
+        let source = SourceKind::Image(Raster::new(400, 200));
+        let job = build_job(&source, &image_settings(), &Camera::default(), Some(720)).unwrap();
+        assert_eq!(
+            (job.settings.width, job.settings.height),
+            (Some(720), Some(720))
+        );
+    }
+
+    #[test]
+    fn export_keeps_the_requested_canvas() {
+        let source = SourceKind::Image(Raster::new(400, 200));
+        let job = build_job(&source, &image_settings(), &Camera::default(), None).unwrap();
+        assert_eq!(
+            (job.settings.width, job.settings.height),
+            (Some(1000), Some(1000))
+        );
+    }
 }
