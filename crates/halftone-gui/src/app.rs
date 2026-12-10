@@ -2,8 +2,10 @@
 
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use halftone_core::config;
+use halftone_core::mesh::Mesh;
 use halftone_core::pipeline::{self, Job};
 use halftone_core::render3d::Camera;
 use halftone_core::{
@@ -187,8 +189,11 @@ pub enum Message {
     OpenMesh,
     ImageChosen(Option<PathBuf>),
     MeshChosen(Option<PathBuf>),
+    ImageLoaded(u64, PathBuf, Result<Arc<source::ImageSource>, String>),
+    MeshLoaded(u64, PathBuf, Result<Mesh, String>),
     Export,
     ExportChosen(Option<PathBuf>),
+    ExportReady(ExportOutcome),
 
     PresetSelected(String),
     PresetNameChanged(String),
@@ -221,6 +226,13 @@ pub struct PreviewOutcome {
     error: Option<String>,
 }
 
+/// Result of a background export.
+#[derive(Clone, Debug)]
+pub struct ExportOutcome {
+    status: String,
+    error: Option<String>,
+}
+
 /// The application.
 pub struct Halftone {
     config: AppConfig,
@@ -235,6 +247,10 @@ pub struct Halftone {
     /// Revision of the render currently in flight or last started.
     rendered_revision: u64,
     preview_in_flight: bool,
+    /// Generation of the source load in flight, used to drop stale results.
+    load_id: u64,
+    loading: bool,
+    exporting: bool,
     dragging: bool,
     last_point: Option<Point>,
 
@@ -261,25 +277,53 @@ impl Halftone {
                 app
             }
         };
-        if let Some(path) = initial {
-            app.open_image(&path);
-        }
-        let task = app.schedule_preview();
+        let task = match initial {
+            Some(path) => app.begin_image_load(path),
+            None => Task::none(),
+        };
         (app, task)
     }
 
-    /// Load an image source, replacing any current source.
-    fn open_image(&mut self, path: &Path) {
-        match source::load_image(path) {
-            Ok(image) => {
-                self.source = SourceKind::image(image);
-                self.source_label = file_label(path);
-                self.sync_text_fields();
-                self.error = None;
-                self.mark_dirty();
-            }
-            Err(message) => self.error = Some(message),
-        }
+    /// Start decoding an image in the background.
+    fn begin_image_load(&mut self, path: PathBuf) -> Task<Message> {
+        self.load_id = self.load_id.wrapping_add(1);
+        self.loading = true;
+        self.error = None;
+        let load_id = self.load_id;
+        let message_path = path.clone();
+        Task::perform(decode_image(path), move |result| {
+            Message::ImageLoaded(load_id, message_path, result)
+        })
+    }
+
+    /// Start loading a mesh in the background.
+    fn begin_mesh_load(&mut self, path: PathBuf) -> Task<Message> {
+        self.load_id = self.load_id.wrapping_add(1);
+        self.loading = true;
+        self.error = None;
+        let load_id = self.load_id;
+        let message_path = path.clone();
+        Task::perform(decode_mesh(path), move |result| {
+            Message::MeshLoaded(load_id, message_path, result)
+        })
+    }
+
+    /// Install a decoded image, replacing any current source.
+    fn install_image(&mut self, path: &Path, image: Arc<source::ImageSource>) {
+        self.source = SourceKind::image(image);
+        self.source_label = file_label(path);
+        self.sync_text_fields();
+        self.error = None;
+        self.mark_dirty();
+    }
+
+    /// Install a loaded mesh, replacing any current source.
+    fn install_mesh(&mut self, path: &Path, mesh: Mesh) {
+        self.source = SourceKind::mesh(mesh);
+        self.source_label = file_label(path);
+        self.sync_text_fields();
+        self.error = None;
+        self.mark_dirty();
     }
 
     /// Build the application around a specific configuration.
@@ -306,6 +350,9 @@ impl Halftone {
             revision: 0,
             rendered_revision: 0,
             preview_in_flight: false,
+            load_id: 0,
+            loading: false,
+            exporting: false,
             dragging: false,
             last_point: None,
             preset_field: String::new(),
@@ -333,32 +380,62 @@ impl Halftone {
             }
             Message::ImageChosen(path) => {
                 if let Some(path) = path {
-                    self.open_image(&path);
+                    task = self.begin_image_load(path);
                 }
             }
             Message::MeshChosen(path) => {
                 if let Some(path) = path {
-                    match source::load_mesh(&path) {
-                        Ok(mesh) => {
-                            self.source = SourceKind::mesh(mesh);
-                            self.source_label = file_label(&path);
-                            self.sync_text_fields();
-                            self.error = None;
-                            self.mark_dirty();
-                        }
+                    task = self.begin_mesh_load(path);
+                }
+            }
+            Message::ImageLoaded(load_id, path, result) => {
+                if load_id == self.load_id {
+                    self.loading = false;
+                    match result {
+                        Ok(image) => self.install_image(&path, image),
+                        Err(message) => self.error = Some(message),
+                    }
+                }
+            }
+            Message::MeshLoaded(load_id, path, result) => {
+                if load_id == self.load_id {
+                    self.loading = false;
+                    match result {
+                        Ok(mesh) => self.install_mesh(&path, mesh),
                         Err(message) => self.error = Some(message),
                     }
                 }
             }
             Message::Export => {
-                if self.source.is_loaded() {
+                if self.source.is_loaded() && !self.exporting {
                     let name = self.export_name();
                     task = Task::perform(save_svg(name), Message::ExportChosen);
                 }
             }
             Message::ExportChosen(path) => {
                 if let Some(path) = path {
-                    self.export(&path);
+                    if !self.exporting {
+                        self.exporting = true;
+                        self.error = None;
+                        task = Task::perform(
+                            export_svg(
+                                self.source.clone(),
+                                self.settings.clone(),
+                                self.camera.clone(),
+                                path,
+                            ),
+                            Message::ExportReady,
+                        );
+                    }
+                }
+            }
+            Message::ExportReady(outcome) => {
+                self.exporting = false;
+                if let Some(error) = outcome.error {
+                    self.error = Some(error);
+                } else {
+                    self.status = outcome.status;
+                    self.error = None;
                 }
             }
             Message::PreviewReady(revision, outcome) => {
@@ -557,23 +634,12 @@ impl Halftone {
 
     /// Label for the footer while background work is running.
     fn busy_label(&self) -> Option<&'static str> {
-        self.preview_in_flight.then_some("Rendering...")
-    }
-
-    fn export(&mut self, path: &Path) {
-        let Some(job) = source::build_job(&self.source, &self.settings, &self.camera, None) else {
-            self.error = Some("nothing to export".to_string());
-            return;
-        };
-        match pipeline::render(&job) {
-            Ok(result) => match std::fs::write(path, &result.svg) {
-                Ok(()) => {
-                    self.status = format!("exported {} ({} shapes)", path.display(), result.shapes);
-                    self.error = None;
-                }
-                Err(error) => self.error = Some(error.to_string()),
-            },
-            Err(error) => self.error = Some(error.to_string()),
+        if self.loading {
+            Some("Loading...")
+        } else if self.exporting {
+            Some("Exporting SVG...")
+        } else {
+            self.preview_in_flight.then_some("Rendering...")
         }
     }
 
@@ -629,8 +695,9 @@ impl Halftone {
     fn header(&self) -> Element<'_, Message> {
         let open_image = button("Open image").on_press(Message::OpenImage);
         let open_mesh = button("Open mesh").on_press(Message::OpenMesh);
-        let export =
-            button("Export SVG").on_press_maybe(self.source.is_loaded().then_some(Message::Export));
+        let export = button("Export SVG").on_press_maybe(
+            (self.source.is_loaded() && !self.exporting).then_some(Message::Export),
+        );
 
         row![
             text("Halftone").size(22),
@@ -849,6 +916,7 @@ impl Halftone {
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into(),
+            None if self.loading => text("Loading...").into(),
             None => text("Open an image or an OBJ mesh to begin.").into(),
         };
         let interaction = if self.source.is_mesh() {
@@ -917,6 +985,47 @@ async fn render_preview(job: Job) -> PreviewOutcome {
         },
         Err(error) => PreviewOutcome {
             preview: None,
+            status: String::new(),
+            error: Some(error.to_string()),
+        },
+    }
+}
+
+/// Decode an image and build its preview cache off the UI thread.
+async fn decode_image(path: PathBuf) -> Result<Arc<source::ImageSource>, String> {
+    source::load_image(&path).map(Arc::new)
+}
+
+/// Parse an OBJ mesh off the UI thread.
+async fn decode_mesh(path: PathBuf) -> Result<Mesh, String> {
+    source::load_mesh(&path)
+}
+
+/// Render at full resolution and write the SVG off the UI thread.
+async fn export_svg(
+    source: SourceKind,
+    settings: HalftoneSettings,
+    camera: Camera,
+    path: PathBuf,
+) -> ExportOutcome {
+    let Some(job) = source::build_job(&source, &settings, &camera, None) else {
+        return ExportOutcome {
+            status: String::new(),
+            error: Some("nothing to export".to_string()),
+        };
+    };
+    match pipeline::render(&job) {
+        Ok(result) => match std::fs::write(&path, &result.svg) {
+            Ok(()) => ExportOutcome {
+                status: format!("exported {} ({} shapes)", path.display(), result.shapes),
+                error: None,
+            },
+            Err(error) => ExportOutcome {
+                status: String::new(),
+                error: Some(error.to_string()),
+            },
+        },
+        Err(error) => ExportOutcome {
             status: String::new(),
             error: Some(error.to_string()),
         },
@@ -996,7 +1105,7 @@ mod tests {
     }
 
     fn image_source(raster: Raster) -> SourceKind {
-        SourceKind::image(source::ImageSource::new(raster))
+        SourceKind::image(Arc::new(source::ImageSource::new(raster)))
     }
 
     fn tiny_preview() -> PreviewImage {
@@ -1034,7 +1143,8 @@ mod tests {
         )
         .unwrap();
         let mut app = Halftone::from_config(AppConfig::default());
-        app.open_image(&path);
+        let image = source::load_image(&path).unwrap();
+        app.install_image(&path, Arc::new(image));
         render_now(&mut app);
         assert!(app.preview.is_some());
         assert_eq!(
@@ -1255,5 +1365,115 @@ mod tests {
         );
         assert_eq!(app.busy_label(), None);
         assert!(app.preview.is_some());
+    }
+
+    #[test]
+    fn async_image_load_decodes_a_file() {
+        let path = std::env::temp_dir().join(format!("halftone-decode-{}.ppm", std::process::id()));
+        std::fs::write(
+            &path,
+            "P3\n2 2\n255\n255 0 0  0 255 0  0 0 255  255 255 255\n",
+        )
+        .unwrap();
+        let image = iced::futures::executor::block_on(decode_image(path.clone())).unwrap();
+        assert_eq!((image.full.width, image.full.height), (2, 2));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn loaded_image_installs_the_source_and_schedules_a_render() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.loading = true;
+        app.load_id = 1;
+        let image = source::ImageSource::new(solid(0, 32));
+        let _ = app.update(Message::ImageLoaded(
+            1,
+            PathBuf::from("photo.png"),
+            Ok(Arc::new(image)),
+        ));
+        assert!(app.source.is_loaded());
+        assert!(!app.loading);
+        assert_eq!(app.source_label, "photo.png");
+        assert!(app.preview_in_flight);
+        assert_eq!(app.busy_label(), Some("Rendering..."));
+    }
+
+    #[test]
+    fn stale_loads_are_ignored() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.loading = true;
+        app.load_id = 2;
+        let image = source::ImageSource::new(solid(0, 32));
+        let _ = app.update(Message::ImageLoaded(
+            1,
+            PathBuf::from("old.png"),
+            Ok(Arc::new(image)),
+        ));
+        assert!(!app.source.is_loaded());
+        assert!(app.loading);
+        assert!(app.error.is_none());
+    }
+
+    #[test]
+    fn failed_load_keeps_the_previous_source() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(0, 32));
+        app.loading = true;
+        app.load_id = 1;
+        let _ = app.update(Message::ImageLoaded(
+            1,
+            PathBuf::from("bad.png"),
+            Err("boom".to_string()),
+        ));
+        assert!(app.source.is_loaded());
+        assert!(!app.loading);
+        assert_eq!(app.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn busy_label_prioritizes_loading_and_exporting() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.preview_in_flight = true;
+        assert_eq!(app.busy_label(), Some("Rendering..."));
+        app.exporting = true;
+        assert_eq!(app.busy_label(), Some("Exporting SVG..."));
+        app.loading = true;
+        assert_eq!(app.busy_label(), Some("Loading..."));
+    }
+
+    #[test]
+    fn async_export_writes_an_svg() {
+        let source = image_source(solid(0, 16));
+        let settings = HalftoneSettings {
+            width: Some(16),
+            height: Some(16),
+            ..HalftoneSettings::default()
+        };
+        let path = std::env::temp_dir().join(format!("halftone-export-{}.svg", std::process::id()));
+        let outcome = iced::futures::executor::block_on(export_svg(
+            source,
+            settings,
+            Camera::default(),
+            path.clone(),
+        ));
+        assert!(outcome.error.is_none());
+        assert!(outcome.status.contains("shapes"));
+        let svg = std::fs::read_to_string(&path).unwrap();
+        assert!(svg.contains("<svg"));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn export_failure_reports_an_error() {
+        let source = image_source(solid(0, 16));
+        let path =
+            std::env::temp_dir().join(format!("halftone-missing-{}/x.svg", std::process::id()));
+        let outcome = iced::futures::executor::block_on(export_svg(
+            source,
+            HalftoneSettings::default(),
+            Camera::default(),
+            path,
+        ));
+        assert!(outcome.error.is_some());
     }
 }

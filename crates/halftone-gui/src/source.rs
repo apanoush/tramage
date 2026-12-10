@@ -17,6 +17,7 @@ pub const MESH_DEFAULT_SIZE: u32 = 1024;
 ///
 /// Downscaling a large source with Lanczos is expensive, so it happens once at
 /// load time instead of on every parameter change.
+#[derive(Debug)]
 pub struct ImageSource {
     /// Full-resolution pixels used for exports.
     pub full: Raster,
@@ -43,8 +44,8 @@ pub enum SourceKind {
 
 impl SourceKind {
     /// Wrap a decoded image.
-    pub fn image(source: ImageSource) -> Self {
-        Self::Image(Arc::new(source))
+    pub fn image(source: Arc<ImageSource>) -> Self {
+        Self::Image(source)
     }
 
     /// Wrap a loaded mesh.
@@ -162,7 +163,7 @@ mod tests {
     use super::*;
 
     fn image(width: u32, height: u32) -> SourceKind {
-        SourceKind::image(ImageSource::new(Raster::new(width, height)))
+        SourceKind::image(Arc::new(ImageSource::new(Raster::new(width, height))))
     }
 
     fn image_settings() -> HalftoneSettings {
