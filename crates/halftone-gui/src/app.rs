@@ -58,10 +58,11 @@ pub enum Param {
     Zoom,
     Ambient,
     Fov,
+    CropMargin,
 }
 
 /// Number of variants in [`Param`].
-const PARAM_COUNT: usize = 12;
+const PARAM_COUNT: usize = 13;
 
 impl Param {
     /// Every numeric parameter, in display order.
@@ -78,6 +79,7 @@ impl Param {
         Self::Zoom,
         Self::Ambient,
         Self::Fov,
+        Self::CropMargin,
     ];
 
     /// Array index for per-parameter state.
@@ -108,6 +110,7 @@ impl Param {
             Self::Zoom => "Zoom",
             Self::Ambient => "Ambient",
             Self::Fov => "FOV",
+            Self::CropMargin => "Crop margin",
         }
     }
 
@@ -123,13 +126,14 @@ impl Param {
             Self::Zoom => 0.2..=3.0,
             Self::Ambient => 0.0..=1.0,
             Self::Fov => 20.0..=90.0,
+            Self::CropMargin => 0.0..=40.0,
         }
     }
 
     /// Slider step, also used to snap typed values.
     fn step(self) -> f32 {
         match self {
-            Self::CellSize => 0.5,
+            Self::CellSize | Self::CropMargin => 0.5,
             Self::Angle | Self::RotX | Self::RotY | Self::RotZ | Self::Fov => 1.0,
             Self::MaxDotScale | Self::Contrast | Self::Gamma | Self::Zoom => 0.05,
             Self::Brightness => 0.01,
@@ -152,6 +156,7 @@ impl Param {
             Self::Zoom => camera.zoom,
             Self::Ambient => camera.ambient,
             Self::Fov => camera.fov,
+            Self::CropMargin => settings.crop_margin,
         }
     }
 
@@ -172,6 +177,7 @@ impl Param {
             Self::Zoom => camera.zoom = value,
             Self::Ambient => camera.ambient = value,
             Self::Fov => camera.fov = value,
+            Self::CropMargin => settings.crop_margin = value,
         }
     }
 
@@ -204,6 +210,7 @@ pub enum Message {
     ColorModeSelected(ColorMode),
     BayerSizeSelected(u8),
     InvertToggled(bool),
+    CropToggled(bool),
     ParamSlider(Param, f32),
     ParamText(Param, String),
     ParamSubmit(Param),
@@ -459,6 +466,7 @@ impl Halftone {
             Message::ColorModeSelected(value) => self.edit(|s| s.color_mode = value),
             Message::BayerSizeSelected(value) => self.edit(|s| s.bayer_size = value),
             Message::InvertToggled(value) => self.edit(|s| s.invert = value),
+            Message::CropToggled(value) => self.edit(|s| s.crop = value),
             Message::ParamSlider(param, value) => {
                 self.apply_param(param, value);
                 self.param_text[param.index()] =
@@ -848,22 +856,25 @@ impl Halftone {
         ));
 
         // Canvas.
-        sections = sections.push(section(
-            "Canvas",
-            column![
-                labeled(
-                    "Width",
-                    text_input("auto", self.width_text.as_str()).on_input(Message::WidthChanged)
-                ),
-                labeled(
-                    "Height",
-                    text_input("auto", self.height_text.as_str()).on_input(Message::HeightChanged)
-                ),
-                text("Leave empty to use the source size.").size(12),
-            ]
-            .spacing(8)
-            .into(),
-        ));
+        let mut canvas = column![
+            labeled(
+                "Width",
+                text_input("auto", self.width_text.as_str()).on_input(Message::WidthChanged)
+            ),
+            labeled(
+                "Height",
+                text_input("auto", self.height_text.as_str()).on_input(Message::HeightChanged)
+            ),
+            text("Leave empty to use the source size.").size(12),
+            checkbox(self.settings.crop)
+                .label("Crop empty space")
+                .on_toggle(Message::CropToggled),
+        ]
+        .spacing(8);
+        if self.settings.crop {
+            canvas = canvas.push(self.param_row(Param::CropMargin));
+        }
+        sections = sections.push(section("Canvas", canvas.into()));
 
         // Camera.
         if self.source.is_mesh() {
@@ -1108,6 +1119,23 @@ mod tests {
         SourceKind::image(Arc::new(source::ImageSource::new(raster)))
     }
 
+    /// A white canvas with a black square in the middle.
+    fn framed(size: u32, inner: u32) -> Raster {
+        let mut raster = Raster::new(size, size);
+        for y in 0..size {
+            for x in 0..size {
+                raster.set_pixel(x, y, Rgba::rgb(255, 255, 255));
+            }
+        }
+        let start = (size - inner) / 2;
+        for y in start..start + inner {
+            for x in start..start + inner {
+                raster.set_pixel(x, y, Rgba::BLACK);
+            }
+        }
+        raster
+    }
+
     fn tiny_preview() -> PreviewImage {
         PreviewImage {
             handle: iced::widget::image::Handle::from_rgba(1, 1, vec![0, 0, 0, 255]),
@@ -1268,6 +1296,32 @@ mod tests {
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.preset_name.as_deref(), Some("ink"));
         assert_eq!(app.param_text[Param::CellSize.index()], "6");
+    }
+
+    #[test]
+    fn crop_toggle_updates_settings_and_margin() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(0, 32));
+        let _ = app.update(Message::CropToggled(true));
+        assert!(app.settings.crop);
+        assert!(app.preset_name.is_none());
+        assert_eq!(app.param_text[Param::CropMargin.index()], "0");
+        let _ = app.update(Message::ParamText(Param::CropMargin, "12".to_string()));
+        assert_eq!(app.settings.crop_margin, 12.0);
+        let _ = app.update(Message::CropToggled(false));
+        assert!(!app.settings.crop);
+    }
+
+    #[test]
+    fn crop_shrinks_the_preview() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(framed(48, 16));
+        let _ = app.update(Message::CropToggled(true));
+        render_now(&mut app);
+        let dims = app.status.split(' ').next().unwrap();
+        let (width, _) = dims.split_once('x').unwrap();
+        assert!(width.parse::<u32>().unwrap() < 48, "status: {}", app.status);
+        assert!(app.preview.is_some());
     }
 
     #[test]
