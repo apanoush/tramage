@@ -12,26 +12,24 @@ angle = 0.0
 foreground = "#1b4f9c"
 
 [presets.bold]
-style = "dots"
+style = "circle"
 cell_size = 8.0
 angle = 45.0
 contrast = 1.25
 
 [presets.classic]
-style = "dots"
+style = "circle"
 cell_size = 6.0
-dot_shape = "circle"
 angle = 45.0
 
 [presets.comic]
-style = "dots"
+style = "circle"
 cell_size = 6.0
-dot_shape = "circle"
 angle = 0.0
 color_mode = "cmyk"
 
 [presets.duotone]
-style = "dots"
+style = "circle"
 cell_size = 5.0
 color_mode = "cmyk"
 
@@ -41,7 +39,7 @@ cell_size = 5.0
 angle = 45.0
 
 [presets.grain]
-style = "diffusion"
+style = "floyd-steinberg"
 cell_size = 4.0
 
 [presets.ink]
@@ -50,38 +48,34 @@ cell_size = 6.0
 angle = 45.0
 
 [presets.newsprint]
-style = "dots"
+style = "circle"
 cell_size = 4.0
-dot_shape = "circle"
 angle = 45.0
 contrast = 1.15
 foreground = "#141414"
 
 [presets.poster]
-style = "dots"
+style = "circle"
 cell_size = 10.0
-dot_shape = "circle"
 angle = 15.0
 max_dot_scale = 1.05
 
 [presets.soft]
-style = "dots"
+style = "ellipse"
 cell_size = 8.0
-dot_shape = "ellipse"
 angle = 30.0
 contrast = 0.9
 brightness = 0.05
 
 [presets.sparse]
-style = "dots"
+style = "circle"
 cell_size = 14.0
 angle = 20.0
 max_dot_scale = 1.1
 
 [presets.test]
-style = "dots"
+style = "circle"
 cell_size = 5.0
-dot_shape = "circle"
 angle = 45.0
 invert = false
 contrast = 1.0

@@ -12,10 +12,10 @@ without pixelation and can be edited, printed or plotted.
   crate decodes).
 - **3D input**: Wavefront OBJ, rendered with a built-in software rasterizer.
   The GUI lets you rotate the model with the mouse.
-- **Halftone styles**: amplitude-modulated dots on a rotatable screen, parallel
-  lines, crosshatch, ordered (Bayer) dither, and Floyd-Steinberg error
-  diffusion.
-- **Dot shapes**: circle, square, diamond, ellipse, cross.
+- **Pattern families**: *Dots* covers amplitude-modulated dots on a rotatable
+  screen (circle, square, diamond, ellipse, cross), parallel lines and
+  crosshatch. *Palette* covers ordered (Bayer) and Floyd-Steinberg error
+  diffusion on a cell grid.
 - **Color**: single-ink mono, or four-layer CMYK at the classic screen angles
   (cyan 15, magenta 75, yellow 0, black 45 degrees).
 - **Tone controls**: brightness, contrast, gamma and inversion.

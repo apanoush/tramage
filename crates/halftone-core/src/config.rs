@@ -193,7 +193,7 @@ mod tests {
         let cfg = AppConfig::default().with_overrides(file.default_preset, file.presets);
         let settings = cfg.resolve("wide").unwrap();
         assert_eq!(settings.cell_size, 20.0);
-        assert_eq!(settings.style, crate::settings::HalftoneStyle::Dots);
+        assert_eq!(settings.style, crate::settings::PatternStyle::Circle);
     }
 
     #[test]

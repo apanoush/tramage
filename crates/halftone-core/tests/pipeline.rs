@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use halftone_core::pipeline::{self, Job};
-use halftone_core::{ColorMode, HalftoneSettings, HalftoneStyle};
+use halftone_core::{ColorMode, HalftoneSettings, PatternStyle};
 
 fn temp_dir() -> PathBuf {
     let dir = std::env::temp_dir().join("halftone-tests");
@@ -100,7 +100,7 @@ fn renders_an_obj_mesh_with_rotation() {
     let mut job = Job::mesh(
         &input,
         HalftoneSettings {
-            style: HalftoneStyle::Dots,
+            style: PatternStyle::Circle,
             width: Some(80),
             height: Some(80),
             cell_size: 5.0,

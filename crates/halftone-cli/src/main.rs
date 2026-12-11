@@ -8,7 +8,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use halftone_core::config;
 use halftone_core::pipeline::{self, Job, RenderResult};
 use halftone_core::render3d::Camera;
-use halftone_core::{AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba};
+use halftone_core::{AppConfig, ColorMode, DotShape, HalftoneSettings, PatternStyle, Rgba};
 
 #[derive(Parser)]
 #[command(
@@ -75,13 +75,14 @@ struct CommonArgs {
 
 #[derive(Args, Default)]
 struct SettingsOverrides {
-    /// Halftone pattern.
+    /// Pattern style. Dot shapes are styles of their own; `dots` and
+    /// `diffusion` are accepted as aliases for `circle` and `floyd-steinberg`.
     #[arg(long, value_enum)]
     style: Option<StyleArg>,
     /// Cell size in reference pixels (720 px canvas long side).
     #[arg(long)]
     cell_size: Option<f32>,
-    /// AM dot shape.
+    /// Deprecated: select a dot-shaped style instead.
     #[arg(long, value_enum)]
     dot_shape: Option<ShapeArg>,
     /// Screen angle in degrees.
@@ -137,7 +138,9 @@ impl SettingsOverrides {
             settings.cell_size = v;
         }
         if let Some(v) = self.dot_shape {
-            settings.dot_shape = v.into();
+            if settings.style.dot_shape().is_some() {
+                settings.style = PatternStyle::from_dot_shape(v.into());
+            }
         }
         if let Some(v) = self.angle {
             settings.angle = v;
@@ -267,21 +270,31 @@ enum PresetCommand {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum StyleArg {
-    Dots,
+    #[value(alias = "dots")]
+    Circle,
+    Square,
+    Diamond,
+    Ellipse,
+    Cross,
     Lines,
     Crosshatch,
     Ordered,
-    Diffusion,
+    #[value(alias = "diffusion")]
+    FloydSteinberg,
 }
 
-impl From<StyleArg> for HalftoneStyle {
+impl From<StyleArg> for PatternStyle {
     fn from(value: StyleArg) -> Self {
         match value {
-            StyleArg::Dots => Self::Dots,
+            StyleArg::Circle => Self::Circle,
+            StyleArg::Square => Self::Square,
+            StyleArg::Diamond => Self::Diamond,
+            StyleArg::Ellipse => Self::Ellipse,
+            StyleArg::Cross => Self::Cross,
             StyleArg::Lines => Self::Lines,
             StyleArg::Crosshatch => Self::Crosshatch,
             StyleArg::Ordered => Self::Ordered,
-            StyleArg::Diffusion => Self::Diffusion,
+            StyleArg::FloydSteinberg => Self::FloydSteinberg,
         }
     }
 }

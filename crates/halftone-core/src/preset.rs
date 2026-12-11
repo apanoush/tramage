@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::settings::{ColorMode, DotShape, HalftoneSettings, HalftoneStyle, SettingsPatch};
+use crate::settings::{ColorMode, HalftoneSettings, PatternStyle, SettingsPatch};
 
 /// Application configuration: a default preset plus a registry of patches.
 #[derive(Clone, Debug)]
@@ -58,9 +58,8 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "classic".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Dots),
+            style: Some(PatternStyle::Circle),
             cell_size: Some(6.0),
-            dot_shape: Some(DotShape::Circle),
             angle: Some(45.0),
             ..patch()
         },
@@ -69,9 +68,8 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "newsprint".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Dots),
+            style: Some(PatternStyle::Circle),
             cell_size: Some(4.0),
-            dot_shape: Some(DotShape::Circle),
             angle: Some(45.0),
             contrast: Some(1.15),
             foreground: Some(crate::color::Rgba::rgb(20, 20, 20)),
@@ -82,9 +80,8 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "poster".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Dots),
+            style: Some(PatternStyle::Circle),
             cell_size: Some(10.0),
-            dot_shape: Some(DotShape::Circle),
             angle: Some(15.0),
             max_dot_scale: Some(1.05),
             ..patch()
@@ -94,9 +91,8 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "comic".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Dots),
+            style: Some(PatternStyle::Circle),
             cell_size: Some(6.0),
-            dot_shape: Some(DotShape::Circle),
             angle: Some(0.0),
             color_mode: Some(ColorMode::Cmyk),
             ..patch()
@@ -106,7 +102,7 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "ink".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Lines),
+            style: Some(PatternStyle::Lines),
             cell_size: Some(6.0),
             angle: Some(45.0),
             ..patch()
@@ -116,7 +112,7 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "engraving".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Crosshatch),
+            style: Some(PatternStyle::Crosshatch),
             cell_size: Some(5.0),
             angle: Some(45.0),
             ..patch()
@@ -126,7 +122,7 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "bayer".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Ordered),
+            style: Some(PatternStyle::Ordered),
             cell_size: Some(4.0),
             bayer_size: Some(8),
             ..patch()
@@ -136,7 +132,7 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "grain".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Diffusion),
+            style: Some(PatternStyle::FloydSteinberg),
             cell_size: Some(4.0),
             ..patch()
         },
@@ -145,9 +141,8 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     map.insert(
         "soft".into(),
         SettingsPatch {
-            style: Some(HalftoneStyle::Dots),
+            style: Some(PatternStyle::Ellipse),
             cell_size: Some(8.0),
-            dot_shape: Some(DotShape::Ellipse),
             angle: Some(30.0),
             brightness: Some(0.05),
             contrast: Some(0.9),

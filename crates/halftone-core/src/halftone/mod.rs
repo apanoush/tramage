@@ -10,7 +10,7 @@ pub mod lines;
 pub mod ordered;
 
 use crate::coverage::CoverageMap;
-use crate::settings::{DotShape, HalftoneStyle};
+use crate::settings::PatternStyle;
 use crate::shape::Geometry;
 
 /// Parameters shared by the pattern generators.
@@ -20,7 +20,6 @@ pub struct PatternOptions {
     pub cell: f32,
     /// Screen angle in degrees.
     pub angle: f32,
-    pub shape: DotShape,
     /// Coverage multiplier for dot size.
     pub max_scale: f32,
     /// Bayer matrix size (4 or 8).
@@ -28,14 +27,17 @@ pub struct PatternOptions {
 }
 
 /// Generate shapes for one coverage map.
-pub fn render(style: HalftoneStyle, map: &CoverageMap, opts: PatternOptions) -> Vec<Geometry> {
+pub fn render(style: PatternStyle, map: &CoverageMap, opts: PatternOptions) -> Vec<Geometry> {
     match style {
-        HalftoneStyle::Dots => dots::render(map, opts.cell, opts.angle, opts.shape, opts.max_scale),
-        HalftoneStyle::Lines => lines::render(map, opts.cell, opts.angle, opts.max_scale),
-        HalftoneStyle::Crosshatch => {
+        PatternStyle::Lines => lines::render(map, opts.cell, opts.angle, opts.max_scale),
+        PatternStyle::Crosshatch => {
             lines::render_crosshatch(map, opts.cell, opts.angle, opts.max_scale)
         }
-        HalftoneStyle::Ordered => ordered::render(map, opts.cell, opts.bayer_size),
-        HalftoneStyle::Diffusion => diffusion::render(map, opts.cell),
+        PatternStyle::Ordered => ordered::render(map, opts.cell, opts.bayer_size),
+        PatternStyle::FloydSteinberg => diffusion::render(map, opts.cell),
+        dot => {
+            let shape = dot.dot_shape().expect("family match yields a dot style");
+            dots::render(map, opts.cell, opts.angle, shape, opts.max_scale)
+        }
     }
 }

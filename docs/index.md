@@ -12,6 +12,7 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0004 Configuration locations](decisions/0004-config-locations.md)
   - [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)
   - [0006 Ink bounding box crop](decisions/0006-ink-bounding-box-crop.md)
+  - [0007 Pattern families](decisions/0007-pattern-families.md)
 
 ## Packages
 
@@ -22,14 +23,14 @@ The engine. One module per concern:
 | Module | Responsibility |
 | --- | --- |
 | `color` | `Rgba` with hex string serde |
-| `settings` | `HalftoneSettings`, enums, `SettingsPatch` |
+| `settings` | `HalftoneSettings`, `Family`, `PatternStyle`, `SettingsPatch` |
 | `preset` | Built-in presets and `AppConfig` |
 | `config` | `config.toml` load and save |
 | `raster` | RGBA8 buffer with luminance sampling |
 | `image_source` | Decode, resize, canvas resolution |
 | `tone` | Brightness, contrast, gamma, invert |
 | `coverage` | Ink coverage maps, mono and CMYK separation |
-| `halftone` | Pattern algorithms (dots, lines, ordered, diffusion) |
+| `halftone` | Pattern algorithms (dots, lines, crosshatch, ordered, error diffusion) |
 | `mesh` | OBJ loading and normalization |
 | `render3d` | Software rasterizer and camera |
 | `shape` | Vector primitives (`Geometry`, `Layer`) |

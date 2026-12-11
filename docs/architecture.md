@@ -31,6 +31,14 @@ dither and diffusion generators never need to know about color. Mono reduces to
 `1 - luminance`; CMYK separates the tone-adjusted RGB into four ink amounts at
 classic screen angles.
 
+## Pattern taxonomy
+
+`PatternStyle` names one concrete recipe and `Family` groups styles by what the
+recipe varies to reproduce tone. Dot shapes are styles of their own, so the old
+`style = "dots"` plus `dot_shape` pair is now a single style such as `square`.
+The config keeps one `style` key and derives the family from it. See
+[decisions/0007](decisions/0007-pattern-families.md).
+
 ## Screen geometry
 
 Dot and line patterns are laid out on a lattice rotated by the screen angle.

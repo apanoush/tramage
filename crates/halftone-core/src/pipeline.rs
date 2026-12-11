@@ -150,7 +150,6 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
                 PatternOptions {
                     cell,
                     angle: settings.angle,
-                    shape: settings.dot_shape,
                     max_scale: settings.max_dot_scale,
                     bayer_size: settings.bayer_size,
                 },
@@ -177,7 +176,6 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
                         PatternOptions {
                             cell,
                             angle: settings.angle + offsets[index],
-                            shape: settings.dot_shape,
                             max_scale: settings.max_dot_scale,
                             bayer_size: settings.bayer_size,
                         },
@@ -335,11 +333,15 @@ mod tests {
     #[test]
     fn all_styles_render() {
         for style in [
-            crate::settings::HalftoneStyle::Dots,
-            crate::settings::HalftoneStyle::Lines,
-            crate::settings::HalftoneStyle::Crosshatch,
-            crate::settings::HalftoneStyle::Ordered,
-            crate::settings::HalftoneStyle::Diffusion,
+            crate::settings::PatternStyle::Circle,
+            crate::settings::PatternStyle::Square,
+            crate::settings::PatternStyle::Diamond,
+            crate::settings::PatternStyle::Ellipse,
+            crate::settings::PatternStyle::Cross,
+            crate::settings::PatternStyle::Lines,
+            crate::settings::PatternStyle::Crosshatch,
+            crate::settings::PatternStyle::Ordered,
+            crate::settings::PatternStyle::FloydSteinberg,
         ] {
             let mut j = job(solid(80, 16));
             j.settings.style = style;

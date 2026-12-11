@@ -11,3 +11,4 @@
 - [0004 Configuration locations](decisions/0004-config-locations.md)
 - [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)
 - [0006 Ink bounding box crop](decisions/0006-ink-bounding-box-crop.md)
+- [0007 Pattern families](decisions/0007-pattern-families.md)

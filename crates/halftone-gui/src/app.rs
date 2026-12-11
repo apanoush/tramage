@@ -9,7 +9,7 @@ use halftone_core::mesh::Mesh;
 use halftone_core::pipeline::{self, Job};
 use halftone_core::render3d::Camera;
 use halftone_core::{
-    AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba, SCREEN_REFERENCE,
+    AppConfig, ColorMode, Family, HalftoneSettings, PatternStyle, Rgba, SCREEN_REFERENCE,
 };
 use iced::widget::{
     Stack, button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable,
@@ -26,20 +26,8 @@ use crate::source::{self, SourceKind};
 /// downscale of the exported SVG.
 const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
-const STYLES: [HalftoneStyle; 5] = [
-    HalftoneStyle::Dots,
-    HalftoneStyle::Lines,
-    HalftoneStyle::Crosshatch,
-    HalftoneStyle::Ordered,
-    HalftoneStyle::Diffusion,
-];
-const SHAPES: [DotShape; 5] = [
-    DotShape::Circle,
-    DotShape::Square,
-    DotShape::Diamond,
-    DotShape::Ellipse,
-    DotShape::Cross,
-];
+/// Families offered in the UI. `Glyph` joins when that family ships.
+const FAMILIES: [Family; 2] = [Family::Dots, Family::Palette];
 const COLOR_MODES: [ColorMode; 2] = [ColorMode::Mono, ColorMode::Cmyk];
 const BAYER_SIZES: [u8; 2] = [4, 8];
 
@@ -208,8 +196,8 @@ pub enum Message {
     PresetNameChanged(String),
     SavePreset,
 
-    StyleSelected(HalftoneStyle),
-    ShapeSelected(DotShape),
+    FamilySelected(Family),
+    StyleSelected(PatternStyle),
     ColorModeSelected(ColorMode),
     BayerSizeSelected(u8),
     InvertToggled(bool),
@@ -478,8 +466,8 @@ impl Halftone {
             Message::PresetNameChanged(name) => self.preset_field = name,
             Message::SavePreset => self.save_preset(),
 
+            Message::FamilySelected(value) => self.edit(|s| s.style = value.default_style()),
             Message::StyleSelected(value) => self.edit(|s| s.style = value),
-            Message::ShapeSelected(value) => self.edit(|s| s.dot_shape = value),
             Message::ColorModeSelected(value) => self.edit(|s| s.color_mode = value),
             Message::BayerSizeSelected(value) => self.edit(|s| s.bayer_size = value),
             Message::InvertToggled(value) => self.edit(|s| s.invert = value),
@@ -849,20 +837,20 @@ impl Halftone {
         // Pattern.
         let mut pattern = column![
             labeled(
-                "Style",
+                "Family",
                 pick_list(
-                    &STYLES[..],
-                    Some(self.settings.style),
-                    Message::StyleSelected
+                    &FAMILIES[..],
+                    Some(self.settings.style.family()),
+                    Message::FamilySelected
                 )
                 .width(Length::Fill)
             ),
             labeled(
-                "Dot shape",
+                "Style",
                 pick_list(
-                    &SHAPES[..],
-                    Some(self.settings.dot_shape),
-                    Message::ShapeSelected
+                    self.settings.style.family().styles(),
+                    Some(self.settings.style),
+                    Message::StyleSelected
                 )
                 .width(Length::Fill)
             ),
@@ -880,7 +868,7 @@ impl Halftone {
             self.param_row(Param::MaxDotScale),
         ]
         .spacing(8);
-        if self.settings.style == HalftoneStyle::Ordered {
+        if self.settings.style == PatternStyle::Ordered {
             pattern = pattern.push(labeled(
                 "Matrix",
                 pick_list(
@@ -1290,7 +1278,7 @@ mod tests {
         let mut app = Halftone::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
-        assert_eq!(app.settings.style, HalftoneStyle::Lines);
+        assert_eq!(app.settings.style, PatternStyle::Lines);
         render_now(&mut app);
         assert!(app.preview.is_some());
     }

@@ -17,48 +17,181 @@ use crate::error::{Error, Result};
 /// which keeps the preview a true downscale of the export.
 pub const SCREEN_REFERENCE: u32 = 720;
 
-/// Halftone pattern family.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum HalftoneStyle {
-    /// Classic amplitude-modulated dot grid.
+/// Pattern family: what a render varies to reproduce tone.
+///
+/// See [`PatternStyle::family`] for the concrete styles in each family.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Family {
+    /// Varies the coverage of a shape (dots, lines, crosshatch).
     #[default]
     Dots,
-    /// Parallel variable-width lines.
-    Lines,
-    /// Layered lines at three angles.
-    Crosshatch,
-    /// Clustered ordered (Bayer) dither.
-    Ordered,
-    /// Floyd-Steinberg error diffusion on a cell grid.
-    Diffusion,
+    /// Varies the color of a cell by quantizing to a palette.
+    Palette,
+    /// Varies the glyph drawn in a cell.
+    Glyph,
 }
 
-impl FromStr for HalftoneStyle {
+impl Family {
+    /// Families in display order.
+    pub const ALL: [Self; 3] = [Self::Dots, Self::Palette, Self::Glyph];
+
+    /// Styles in this family, in display order.
+    pub fn styles(self) -> &'static [PatternStyle] {
+        match self {
+            Self::Dots => &[
+                PatternStyle::Circle,
+                PatternStyle::Square,
+                PatternStyle::Diamond,
+                PatternStyle::Ellipse,
+                PatternStyle::Cross,
+                PatternStyle::Lines,
+                PatternStyle::Crosshatch,
+            ],
+            Self::Palette => &[PatternStyle::Ordered, PatternStyle::FloydSteinberg],
+            Self::Glyph => &[],
+        }
+    }
+
+    /// The first style in this family, used when a family is selected.
+    pub fn default_style(self) -> PatternStyle {
+        self.styles().first().copied().unwrap_or_default()
+    }
+}
+
+impl FromStr for Family {
     type Err = String;
 
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_ascii_lowercase().as_str() {
-            "dots" | "dot" => Ok(Self::Dots),
+            "dots" | "screen" => Ok(Self::Dots),
+            "palette" | "dither" => Ok(Self::Palette),
+            "glyph" | "ascii" => Ok(Self::Glyph),
+            other => Err(format!("unknown family '{other}'")),
+        }
+    }
+}
+
+impl fmt::Display for Family {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Dots => "dots",
+            Self::Palette => "palette",
+            Self::Glyph => "glyph",
+        })
+    }
+}
+
+/// A concrete pattern recipe.
+///
+/// Dot shapes are styles of their own: the old `style = "dots"` plus a
+/// `dot_shape` setting is now a single style such as [`Self::Square`]. Legacy
+/// configuration is still accepted through [`SettingsPatch`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PatternStyle {
+    /// Classic amplitude-modulated round dot grid.
+    #[default]
+    #[serde(alias = "dots", alias = "dot")]
+    Circle,
+    /// Amplitude-modulated square dots.
+    Square,
+    /// Amplitude-modulated diamond dots.
+    Diamond,
+    /// Amplitude-modulated elliptical dots.
+    Ellipse,
+    /// Amplitude-modulated cross dots.
+    Cross,
+    /// Parallel variable-width lines.
+    #[serde(alias = "line", alias = "hatch")]
+    Lines,
+    /// Layered lines at three angles.
+    Crosshatch,
+    /// Clustered ordered (Bayer) dither.
+    #[serde(alias = "bayer")]
+    Ordered,
+    /// Floyd-Steinberg error diffusion on a cell grid.
+    #[serde(alias = "diffusion", alias = "floydsteinberg")]
+    FloydSteinberg,
+}
+
+impl PatternStyle {
+    /// Every style, in display order.
+    pub const ALL: [Self; 9] = [
+        Self::Circle,
+        Self::Square,
+        Self::Diamond,
+        Self::Ellipse,
+        Self::Cross,
+        Self::Lines,
+        Self::Crosshatch,
+        Self::Ordered,
+        Self::FloydSteinberg,
+    ];
+
+    /// The family this style belongs to.
+    pub fn family(self) -> Family {
+        match self {
+            Self::Ordered | Self::FloydSteinberg => Family::Palette,
+            _ => Family::Dots,
+        }
+    }
+
+    /// The dot shape this style modulates, if it is a dot style.
+    pub fn dot_shape(self) -> Option<DotShape> {
+        match self {
+            Self::Circle => Some(DotShape::Circle),
+            Self::Square => Some(DotShape::Square),
+            Self::Diamond => Some(DotShape::Diamond),
+            Self::Ellipse => Some(DotShape::Ellipse),
+            Self::Cross => Some(DotShape::Cross),
+            _ => None,
+        }
+    }
+
+    /// The style for a dot shape, for legacy `dot_shape` configuration.
+    pub fn from_dot_shape(shape: DotShape) -> Self {
+        match shape {
+            DotShape::Circle => Self::Circle,
+            DotShape::Square => Self::Square,
+            DotShape::Diamond => Self::Diamond,
+            DotShape::Ellipse => Self::Ellipse,
+            DotShape::Cross => Self::Cross,
+        }
+    }
+}
+
+impl FromStr for PatternStyle {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "circle" | "dots" | "dot" => Ok(Self::Circle),
+            "square" => Ok(Self::Square),
+            "diamond" => Ok(Self::Diamond),
+            "ellipse" => Ok(Self::Ellipse),
+            "cross" => Ok(Self::Cross),
             "lines" | "line" | "hatch" => Ok(Self::Lines),
-            "crosshatch" | "cross" => Ok(Self::Crosshatch),
+            "crosshatch" => Ok(Self::Crosshatch),
             "ordered" | "bayer" => Ok(Self::Ordered),
-            "diffusion" | "floyd-steinberg" => Ok(Self::Diffusion),
+            "floyd-steinberg" | "floydsteinberg" | "diffusion" => Ok(Self::FloydSteinberg),
             other => Err(format!("unknown style '{other}'")),
         }
     }
 }
 
-impl fmt::Display for HalftoneStyle {
+impl fmt::Display for PatternStyle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = match self {
-            Self::Dots => "dots",
+        f.write_str(match self {
+            Self::Circle => "circle",
+            Self::Square => "square",
+            Self::Diamond => "diamond",
+            Self::Ellipse => "ellipse",
+            Self::Cross => "cross",
             Self::Lines => "lines",
             Self::Crosshatch => "crosshatch",
             Self::Ordered => "ordered",
-            Self::Diffusion => "diffusion",
-        };
-        f.write_str(name)
+            Self::FloydSteinberg => "floyd-steinberg",
+        })
     }
 }
 
@@ -138,14 +271,13 @@ impl fmt::Display for ColorMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HalftoneSettings {
-    pub style: HalftoneStyle,
+    pub style: PatternStyle,
     /// Halftone cell size in pixels at the reference canvas long side
     /// ([`SCREEN_REFERENCE`]).
     ///
     /// Canvases larger than the reference scale the effective cell up so the
     /// pattern keeps the same number of dots across the image.
     pub cell_size: f32,
-    pub dot_shape: DotShape,
     /// Screen angle in degrees.
     pub angle: f32,
     pub invert: bool,
@@ -176,9 +308,8 @@ pub struct HalftoneSettings {
 impl Default for HalftoneSettings {
     fn default() -> Self {
         Self {
-            style: HalftoneStyle::Dots,
+            style: PatternStyle::Circle,
             cell_size: 6.0,
-            dot_shape: DotShape::Circle,
             angle: 45.0,
             invert: false,
             contrast: 1.0,
@@ -237,7 +368,7 @@ impl HalftoneSettings {
         SettingsPatch {
             style: Some(self.style),
             cell_size: Some(self.cell_size),
-            dot_shape: Some(self.dot_shape),
+            dot_shape: None,
             angle: Some(self.angle),
             invert: Some(self.invert),
             contrast: Some(self.contrast),
@@ -263,9 +394,11 @@ impl HalftoneSettings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub style: Option<HalftoneStyle>,
+    pub style: Option<PatternStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cell_size: Option<f32>,
+    /// Deprecated alias for the shape styles. Kept so old presets that set
+    /// `style = "dots"` plus `dot_shape = ...` keep loading.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dot_shape: Option<DotShape>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -308,8 +441,12 @@ impl SettingsPatch {
         if let Some(v) = self.cell_size {
             out.cell_size = v;
         }
+        // Legacy: `dot_shape` refines a shape style. It is ignored for line
+        // and palette styles, which have no dot shape.
         if let Some(v) = self.dot_shape {
-            out.dot_shape = v;
+            if out.style.dot_shape().is_some() {
+                out.style = PatternStyle::from_dot_shape(v);
+            }
         }
         if let Some(v) = self.angle {
             out.angle = v;
@@ -400,5 +537,118 @@ mod tests {
     fn full_patch_round_trips() {
         let s = HalftoneSettings::default();
         assert_eq!(s.to_patch().apply(&HalftoneSettings::default()), s);
+    }
+
+    #[test]
+    fn styles_map_to_families() {
+        for style in [
+            PatternStyle::Circle,
+            PatternStyle::Square,
+            PatternStyle::Lines,
+            PatternStyle::Crosshatch,
+        ] {
+            assert_eq!(style.family(), Family::Dots, "{style}");
+        }
+        assert_eq!(PatternStyle::Ordered.family(), Family::Palette);
+        assert_eq!(PatternStyle::FloydSteinberg.family(), Family::Palette);
+    }
+
+    #[test]
+    fn every_family_lists_its_styles() {
+        for family in Family::ALL {
+            for style in family.styles() {
+                assert_eq!(style.family(), family, "{style}");
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_style_and_dot_shape_are_translated() {
+        let patch: SettingsPatch = toml::from_str(
+            r#"
+            style = "dots"
+            dot_shape = "square"
+            "#,
+        )
+        .unwrap();
+        let settings = patch.apply(&HalftoneSettings::default());
+        assert_eq!(settings.style, PatternStyle::Square);
+    }
+
+    #[test]
+    fn legacy_diffusion_name_deserializes() {
+        let patch: SettingsPatch = toml::from_str(r#"style = "diffusion""#).unwrap();
+        assert_eq!(patch.style, Some(PatternStyle::FloydSteinberg));
+    }
+
+    #[test]
+    fn legacy_dot_shape_is_ignored_for_non_dot_styles() {
+        let patch: SettingsPatch = toml::from_str(
+            r#"
+            style = "lines"
+            dot_shape = "square"
+            "#,
+        )
+        .unwrap();
+        let settings = patch.apply(&HalftoneSettings::default());
+        assert_eq!(settings.style, PatternStyle::Lines);
+    }
+
+    #[test]
+    fn families_round_trip_through_text() {
+        for family in Family::ALL {
+            let text = family.to_string();
+            assert_eq!(text.parse::<Family>().unwrap(), family);
+        }
+        assert_eq!("screen".parse::<Family>().unwrap(), Family::Dots);
+        assert_eq!("dither".parse::<Family>().unwrap(), Family::Palette);
+        assert_eq!("ascii".parse::<Family>().unwrap(), Family::Glyph);
+        assert!("unknown".parse::<Family>().is_err());
+    }
+
+    #[test]
+    fn family_defaults_to_its_first_style() {
+        assert_eq!(Family::Dots.default_style(), PatternStyle::Circle);
+        assert_eq!(Family::Palette.default_style(), PatternStyle::Ordered);
+        // Glyph has no styles yet; the fallback keeps the call total.
+        assert_eq!(Family::Glyph.default_style(), PatternStyle::Circle);
+    }
+
+    #[test]
+    fn styles_round_trip_through_text() {
+        for style in PatternStyle::ALL {
+            let text = style.to_string();
+            assert_eq!(text.parse::<PatternStyle>().unwrap(), style);
+        }
+        assert_eq!(
+            "dots".parse::<PatternStyle>().unwrap(),
+            PatternStyle::Circle
+        );
+        assert_eq!(
+            "bayer".parse::<PatternStyle>().unwrap(),
+            PatternStyle::Ordered
+        );
+        assert_eq!(
+            "diffusion".parse::<PatternStyle>().unwrap(),
+            PatternStyle::FloydSteinberg
+        );
+        assert!("unknown".parse::<PatternStyle>().is_err());
+    }
+
+    #[test]
+    fn dot_shape_and_style_map_both_ways() {
+        for shape in [
+            DotShape::Circle,
+            DotShape::Square,
+            DotShape::Diamond,
+            DotShape::Ellipse,
+            DotShape::Cross,
+        ] {
+            let style = PatternStyle::from_dot_shape(shape);
+            assert_eq!(style.dot_shape(), Some(shape));
+            assert_eq!(style.family(), Family::Dots);
+        }
+        assert_eq!(PatternStyle::Lines.dot_shape(), None);
+        assert_eq!(PatternStyle::Ordered.dot_shape(), None);
     }
 }
