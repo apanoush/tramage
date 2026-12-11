@@ -17,6 +17,7 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0009 Derived palettes and diffusion kernels](decisions/0009-derived-palettes-and-kernels.md)
   - [0010 Glyph rendering](decisions/0010-glyph-rendering.md)
   - [0011 Two-tier preview](decisions/0011-two-tier-preview.md)
+  - [0012 Configuration files and project defaults](decisions/0012-config-files-and-defaults.md)
 
 ## Packages
 
@@ -29,7 +30,7 @@ The engine. One module per concern:
 | `color` | `Rgba` with hex string serde |
 | `settings` | `HalftoneSettings`, `Family`, `PatternStyle`, `SettingsPatch` |
 | `preset` | Built-in presets and `AppConfig` |
-| `config` | `config.toml` load and save |
+| `config` | `config.toml` / `presets.toml` load, save and audit |
 | `raster` | RGBA8 buffer with luminance sampling |
 | `image_source` | Decode, resize, canvas resolution |
 | `tone` | Brightness, contrast, gamma, invert |

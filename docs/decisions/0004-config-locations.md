@@ -1,5 +1,10 @@
 # 0004 Configuration locations
 
+> Superseded for the file layout by
+> [0012](0012-config-files-and-defaults.md): program settings and presets are
+> now separate files, and the project layer lives in `defaults/`. The layering
+> concept described here still applies.
+
 ## Context
 
 Version 1 read a single `./config.toml` from the working directory and wrote

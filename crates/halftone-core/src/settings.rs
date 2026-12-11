@@ -393,24 +393,30 @@ impl HalftoneSettings {
     }
 
     /// A patch containing every field, used when persisting a preset.
+    ///
+    /// Only fields that the resolved family actually uses are included, so a
+    /// saved preset does not carry ignored options.
     pub fn to_patch(&self) -> SettingsPatch {
+        let family = self.style.family();
+        let palette = family == Family::Palette;
+        let ink = self.palette == PaletteName::Ink;
         SettingsPatch {
             style: Some(self.style),
-            palette: (self.palette != PaletteName::Ink).then_some(self.palette),
+            palette: (palette && !ink).then_some(self.palette),
             cell_size: Some(self.cell_size),
             dot_shape: None,
-            angle: Some(self.angle),
+            angle: (family == Family::Dots).then_some(self.angle),
             invert: Some(self.invert),
             contrast: Some(self.contrast),
             brightness: Some(self.brightness),
             gamma: Some(self.gamma),
-            color_mode: Some(self.color_mode),
-            foreground: Some(self.foreground),
+            color_mode: (!palette || ink).then_some(self.color_mode),
+            foreground: (!palette || ink).then_some(self.foreground),
             background: Some(self.background),
             width: Some(self.width),
             height: Some(self.height),
-            max_dot_scale: Some(self.max_dot_scale),
-            bayer_size: Some(self.bayer_size),
+            max_dot_scale: (family == Family::Dots).then_some(self.max_dot_scale),
+            bayer_size: (self.style == PatternStyle::Ordered).then_some(self.bayer_size),
             crop: Some(self.crop),
             crop_margin: Some(self.crop_margin),
         }
@@ -425,7 +431,9 @@ impl HalftoneSettings {
 pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<PatternStyle>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Fixed output color set for the Palette family. Serialized as
+    /// `color_set`; the old `palette` key is intentionally not accepted.
+    #[serde(rename = "color_set", skip_serializing_if = "Option::is_none")]
     pub palette: Option<PaletteName>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cell_size: Option<f32>,
@@ -634,8 +642,11 @@ mod tests {
 
     #[test]
     fn palette_defaults_to_ink_and_round_trips() {
-        let base = HalftoneSettings::default();
-        assert_eq!(base.palette, PaletteName::Ink);
+        let base = HalftoneSettings {
+            style: PatternStyle::Ordered,
+            ..HalftoneSettings::default()
+        };
+        assert_eq!(HalftoneSettings::default().palette, PaletteName::Ink);
         let patch = SettingsPatch {
             palette: Some(PaletteName::GameBoy),
             ..Default::default()
@@ -643,6 +654,49 @@ mod tests {
         let out = patch.apply(&base);
         assert_eq!(out.palette, PaletteName::GameBoy);
         assert_eq!(out.to_patch().apply(&base).palette, PaletteName::GameBoy);
+    }
+
+    #[test]
+    fn to_patch_omits_fields_the_family_ignores() {
+        let palette = HalftoneSettings {
+            style: PatternStyle::Ordered,
+            palette: PaletteName::GameBoy,
+            angle: 30.0,
+            max_dot_scale: 1.4,
+            bayer_size: 4,
+            color_mode: ColorMode::Cmyk,
+            foreground: Rgba::rgb(255, 0, 0),
+            ..HalftoneSettings::default()
+        }
+        .to_patch();
+        assert_eq!(palette.palette, Some(PaletteName::GameBoy));
+        assert_eq!(palette.bayer_size, Some(4));
+        assert_eq!(palette.angle, None);
+        assert_eq!(palette.max_dot_scale, None);
+        assert_eq!(palette.color_mode, None);
+        assert_eq!(palette.foreground, None);
+
+        let dots = HalftoneSettings::default().to_patch();
+        assert_eq!(dots.bayer_size, None);
+        assert_eq!(dots.color_mode, Some(ColorMode::Mono));
+    }
+
+    #[test]
+    fn palette_serializes_as_color_set_without_the_old_alias() {
+        let patch = SettingsPatch {
+            palette: Some(PaletteName::GameBoy),
+            ..Default::default()
+        };
+        let text = toml::to_string(&patch).unwrap();
+        assert!(text.contains("color_set = \"game-boy\""), "{text}");
+        assert!(!text.contains("palette ="), "{text}");
+
+        let parsed: SettingsPatch = toml::from_str("color_set = \"game-boy\"").unwrap();
+        assert_eq!(parsed.palette, Some(PaletteName::GameBoy));
+
+        // The old key is no longer an alias.
+        let parsed: SettingsPatch = toml::from_str("palette = \"game-boy\"").unwrap();
+        assert_eq!(parsed.palette, None);
     }
 
     #[test]

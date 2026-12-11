@@ -300,13 +300,19 @@ pub struct Halftone {
     config_path: Option<PathBuf>,
     status: String,
     error: Option<String>,
+    warnings: Vec<String>,
 }
 
 impl Halftone {
     /// Build the application and start the initial preview, if any.
     pub fn new(initial: Option<PathBuf>) -> (Self, Task<Message>) {
-        let mut app = match config::load(None) {
-            Ok(config) => Self::from_config(config),
+        let mut app = match config::load(None, None) {
+            Ok(config) => {
+                for warning in &config.warnings {
+                    eprintln!("warning: {warning}");
+                }
+                Self::from_config(config)
+            }
             Err(error) => {
                 let mut app = Self::from_config(AppConfig::default());
                 app.error = Some(error.to_string());
@@ -374,6 +380,7 @@ impl Halftone {
             .into_iter()
             .map(str::to_string)
             .collect();
+        let warnings = config.warnings.clone();
         let mut app = Self {
             preset_name: Some(config.default_preset.clone()),
             config,
@@ -406,6 +413,7 @@ impl Halftone {
             config_path: config::user_config_path(),
             status: String::from("Open an image or an OBJ mesh to begin."),
             error: None,
+            warnings,
         };
         app.sync_text_fields();
         app
@@ -757,7 +765,8 @@ impl Halftone {
         };
         match config::save_preset(&target, &name, &self.settings) {
             Ok(()) => {
-                self.config = config::load(None).unwrap_or_default();
+                self.config = config::load(None, None).unwrap_or_default();
+                self.warnings = self.config.warnings.clone();
                 self.presets = self
                     .config
                     .preset_names()
@@ -884,17 +893,31 @@ impl Halftone {
                     .color(Color::from_rgb(0.95, 0.75, 0.4)),
             );
         }
-        let config_line = match &self.config_path {
-            Some(path) => format!("config: {}", path.display()),
-            None => String::from("config: built-ins only"),
+        let config_line = match (&self.config_path, config::user_presets_path()) {
+            (Some(config), Some(presets)) => format!(
+                "config: {} | presets: {}",
+                config.display(),
+                presets.display()
+            ),
+            (Some(config), None) => format!("config: {}", config.display()),
+            (None, _) => String::from("config: built-ins only"),
         };
-        container(
-            column![line, text(config_line).size(12)]
-                .spacing(2)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .into()
+        let mut details = column![line].spacing(2).width(Length::Fill);
+        if let Some(warning) = self.warnings.first() {
+            let count = self.warnings.len();
+            let prefix = if count > 1 {
+                format!("config warning ({count}): ")
+            } else {
+                String::from("config warning: ")
+            };
+            details = details.push(
+                text(format!("{prefix}{warning}"))
+                    .size(12)
+                    .color(Color::from_rgb(0.95, 0.75, 0.4)),
+            );
+        }
+        details = details.push(text(config_line).size(12));
+        container(details).width(Length::Fill).into()
     }
 
     fn sidebar(&self) -> Element<'_, Message> {

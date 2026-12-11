@@ -1,14 +1,15 @@
-//! Loading and saving `config.toml`.
+//! Loading and saving configuration files.
 //!
-//! Configuration is layered. From lowest to highest precedence:
+//! Program settings (`config.toml`) and presets (`presets.toml`) are separate
+//! files. From lowest to highest precedence:
 //!
 //! 1. Built-in presets compiled into the crate.
-//! 2. The user config, from the platform config directory
-//!    (`~/.config/halftone/config.toml` on Linux).
-//! 3. The project config, `./config.toml`, when present.
+//! 2. Project defaults: `./defaults/config.toml` and `./defaults/presets.toml`.
+//! 3. User settings: the platform config directory.
+//! 4. Explicit `--config` and `--presets` paths.
 //!
-//! An explicit path replaces layers 2 and 3: the result is the built-ins plus
-//! that single file.
+//! A file with unknown keys or keys ignored by its pattern family is still
+//! loaded; [`AppConfig::warnings`] describes what to fix.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,141 +19,199 @@ use serde::{Deserialize, Serialize};
 use toml::Value;
 
 use crate::error::{Error, Result};
-use crate::preset::AppConfig;
-use crate::settings::{HalftoneSettings, SettingsPatch};
+use crate::palette::PaletteName;
+use crate::preset::{AppConfig, builtin_presets};
+use crate::settings::{Family, HalftoneSettings, PatternStyle, SettingsPatch};
 
 const APP_QUALIFIER: &str = "";
 const APP_ORGANIZATION: &str = "";
 const APP_NAME: &str = "halftone";
 const CONFIG_FILE: &str = "config.toml";
+const PRESETS_FILE: &str = "presets.toml";
+const PROJECT_DIR: &str = "defaults";
 
-/// On-disk configuration shape.
+/// Canonical keys accepted in a preset table.
+const PATCH_KEYS: &[&str] = &[
+    "style",
+    "color_set",
+    "cell_size",
+    "dot_shape",
+    "angle",
+    "invert",
+    "contrast",
+    "brightness",
+    "gamma",
+    "color_mode",
+    "foreground",
+    "background",
+    "width",
+    "height",
+    "max_dot_scale",
+    "bayer_size",
+    "crop",
+    "crop_margin",
+];
+
+/// Program settings file.
 #[derive(Debug, Default, Serialize, Deserialize)]
-struct ConfigFile {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+#[serde(default)]
+struct ProgramFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
     default_preset: Option<String>,
+}
+
+/// Presets file.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct PresetsFile {
     #[serde(default)]
     presets: BTreeMap<String, SettingsPatch>,
 }
 
-/// Path to the user config file, when the platform provides one.
-///
-/// On Linux this is `$XDG_CONFIG_HOME/halftone/config.toml`, normally
-/// `~/.config/halftone/config.toml`.
+/// Path to the user program config, when the platform provides one.
 pub fn user_config_path() -> Option<PathBuf> {
     ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_NAME)
         .map(|dirs| dirs.config_dir().join(CONFIG_FILE))
 }
 
-/// Path to `./config.toml`, when a project config exists.
+/// Path to the user presets file, when the platform provides one.
+pub fn user_presets_path() -> Option<PathBuf> {
+    ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_NAME)
+        .map(|dirs| dirs.config_dir().join(PRESETS_FILE))
+}
+
+/// Directory holding the optional project baseline.
+pub fn project_defaults_dir() -> PathBuf {
+    PathBuf::from(PROJECT_DIR)
+}
+
+/// `./defaults/config.toml`, when present.
 pub fn project_config_path() -> Option<PathBuf> {
-    let candidate = PathBuf::from(CONFIG_FILE);
-    candidate.exists().then_some(candidate)
+    existing(project_defaults_dir().join(CONFIG_FILE))
+}
+
+/// `./defaults/presets.toml`, when present.
+pub fn project_presets_path() -> Option<PathBuf> {
+    existing(project_defaults_dir().join(PRESETS_FILE))
+}
+
+fn existing(path: PathBuf) -> Option<PathBuf> {
+    path.exists().then_some(path)
 }
 
 /// Load the layered configuration.
 ///
-/// With an explicit path, only the built-ins and that file are used and a
-/// missing file is an error. Without one, the user config and then the project
-/// config are applied over the built-ins.
-pub fn load(explicit: Option<&Path>) -> Result<AppConfig> {
-    if let Some(path) = explicit {
-        if !path.exists() {
-            return Err(Error::Config(format!(
-                "config file not found: {}",
-                path.display()
-            )));
-        }
-        return apply_file(AppConfig::default(), path);
+/// Explicit paths replace the user and project layers for their category. A
+/// missing explicit file is an error.
+pub fn load(explicit_config: Option<&Path>, explicit_presets: Option<&Path>) -> Result<AppConfig> {
+    if let Some(path) = explicit_config {
+        require_file(path, "config")?;
     }
-    load_from_paths(
-        user_config_path().as_deref(),
-        project_config_path().as_deref(),
-    )
+    if let Some(path) = explicit_presets {
+        require_file(path, "presets")?;
+    }
+
+    let mut config = AppConfig::default();
+
+    if explicit_config.is_none() {
+        if let Some(path) = project_config_path() {
+            apply_program(&mut config, &path)?;
+        }
+    }
+    if explicit_presets.is_none() {
+        if let Some(path) = project_presets_path() {
+            apply_presets(&mut config, &path)?;
+        }
+    }
+    if explicit_config.is_none() {
+        if let Some(path) = user_config_path().filter(|path| path.exists()) {
+            apply_program(&mut config, &path)?;
+        }
+    }
+    if explicit_presets.is_none() {
+        if let Some(path) = user_presets_path().filter(|path| path.exists()) {
+            apply_presets(&mut config, &path)?;
+        }
+    }
+    if let Some(path) = explicit_config {
+        apply_program(&mut config, path)?;
+    }
+    if let Some(path) = explicit_presets {
+        apply_presets(&mut config, path)?;
+    }
+
+    warn_legacy_project_files(&mut config);
+    resolve_default(&mut config);
+    Ok(config)
 }
 
 /// Load a specific set of layers, skipping any that do not exist.
 ///
-/// Exposed for tests and for callers that resolve paths themselves.
-pub fn load_from_paths(user: Option<&Path>, project: Option<&Path>) -> Result<AppConfig> {
+/// Exposed for tests and callers that resolve paths themselves.
+pub fn load_from_paths(
+    project_config: Option<&Path>,
+    project_presets: Option<&Path>,
+    user_config: Option<&Path>,
+    user_presets: Option<&Path>,
+) -> Result<AppConfig> {
     let mut config = AppConfig::default();
-    for path in [user, project].into_iter().flatten() {
+    for path in [project_config, user_config].into_iter().flatten() {
         if path.exists() {
-            config = apply_file(config, path)?;
+            apply_program(&mut config, path)?;
         }
     }
-    Ok(config)
-}
-
-/// Load a single file, merged over the built-in presets.
-pub fn load_file(path: &Path) -> Result<AppConfig> {
-    apply_file(AppConfig::default(), path)
-}
-
-/// Configuration to use as the base when saving.
-///
-/// Layered when no explicit path is given. An explicit path that does not yet
-/// exist yields the built-ins, so a new file can be created.
-pub fn load_for_save(explicit: Option<&Path>) -> Result<AppConfig> {
-    match explicit {
-        Some(path) if !path.exists() => Ok(AppConfig::default()),
-        _ => load(explicit),
+    for path in [project_presets, user_presets].into_iter().flatten() {
+        if path.exists() {
+            apply_presets(&mut config, path)?;
+        }
     }
+    resolve_default(&mut config);
+    Ok(config)
 }
 
 /// Where presets are written when no explicit path is given.
 ///
-/// Defaults to the user config, falling back to `./config.toml` when the
-/// platform provides no config directory.
+/// Defaults to the user presets file, then the project defaults.
 pub fn save_target(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(path) = explicit {
         return Ok(path.to_path_buf());
     }
-    Ok(user_config_path().unwrap_or_else(|| PathBuf::from(CONFIG_FILE)))
+    Ok(user_presets_path().unwrap_or_else(|| project_defaults_dir().join(PRESETS_FILE)))
 }
 
-fn apply_file(mut config: AppConfig, path: &Path) -> Result<AppConfig> {
-    let file = read_file(path)?;
-    config = config.with_overrides(file.default_preset, file.presets);
-    Ok(config)
-}
-
-fn read_file(path: &Path) -> Result<ConfigFile> {
-    let text = std::fs::read_to_string(path)?;
-    toml::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
-}
-
-/// Write the complete configuration, including built-in presets.
-pub fn write(path: &Path, config: &AppConfig) -> Result<()> {
-    let text = to_toml(config)?;
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)?;
+/// Write a project baseline into `dir`.
+///
+/// Both files must be absent unless `force` is set.
+pub fn init_project(dir: &Path, force: bool) -> Result<Vec<PathBuf>> {
+    let config = dir.join(CONFIG_FILE);
+    let presets = dir.join(PRESETS_FILE);
+    if !force {
+        for path in [&config, &presets] {
+            if path.exists() {
+                return Err(Error::Config(format!(
+                    "{} already exists; pass --force to overwrite",
+                    path.display()
+                )));
+            }
+        }
     }
-    std::fs::write(path, text)?;
-    Ok(())
+    std::fs::create_dir_all(dir)?;
+    write_program(&config, "classic")?;
+    write_presets(&presets, &builtin_presets())?;
+    Ok(vec![config, presets])
 }
 
 /// Persist one preset, creating the file when needed.
 ///
-/// Existing presets in the target file are preserved.
+/// Only the presets in the target file are preserved; built-ins stay compiled
+/// in and are not materialized.
 pub fn save_preset(path: &Path, name: &str, settings: &HalftoneSettings) -> Result<()> {
-    let mut config = if path.exists() {
-        load_file(path)?
+    let mut presets = if path.exists() {
+        read_presets_file(path)?.presets
     } else {
-        AppConfig::default()
+        BTreeMap::new()
     };
-    config.presets.insert(name.to_string(), settings.to_patch());
-    write(path, &config)
-}
-
-/// Render the configuration as TOML without touching the filesystem.
-pub fn to_toml(config: &AppConfig) -> Result<String> {
-    let file = ConfigFile {
-        default_preset: Some(config.default_preset.clone()),
-        presets: config.presets.clone(),
-    };
-    toml::to_string_pretty(&file)
-        .map_err(|e| Error::Config(format!("failed to serialize config: {e}")))
+    presets.insert(name.to_string(), settings.to_patch());
+    write_presets(path, &presets)
 }
 
 /// Parse a TOML value for diagnostics (used by `preset show`).
@@ -162,115 +221,433 @@ pub fn describe_patch(patch: &SettingsPatch) -> Result<String> {
     Ok(value.to_string())
 }
 
+fn apply_program(config: &mut AppConfig, path: &Path) -> Result<()> {
+    let value = read_value(path)?;
+    audit_program(path, &value, &mut config.warnings);
+    let file: ProgramFile = value
+        .try_into()
+        .map_err(|e| Error::Config(format!("{}: {e}", path.display())))?;
+    if let Some(default) = file.default_preset {
+        config.default_preset = default;
+    }
+    Ok(())
+}
+
+fn apply_presets(config: &mut AppConfig, path: &Path) -> Result<()> {
+    let value = read_value(path)?;
+    audit_presets(path, &value, &mut config.warnings);
+    let file: PresetsFile = value
+        .try_into()
+        .map_err(|e| Error::Config(format!("{}: {e}", path.display())))?;
+    config.presets.extend(file.presets);
+    Ok(())
+}
+
+fn read_value(path: &Path) -> Result<Value> {
+    let text = std::fs::read_to_string(path)?;
+    toml::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
+}
+
+fn read_presets_file(path: &Path) -> Result<PresetsFile> {
+    let value = read_value(path)?;
+    value
+        .try_into()
+        .map_err(|e| Error::Config(format!("{}: {e}", path.display())))
+}
+
+fn write_program(path: &Path, default_preset: &str) -> Result<()> {
+    let file = ProgramFile {
+        default_preset: Some(default_preset.to_string()),
+    };
+    let text = toml::to_string_pretty(&file)
+        .map_err(|e| Error::Config(format!("failed to serialize config: {e}")))?;
+    write_text(path, &text)
+}
+
+fn write_presets(path: &Path, presets: &BTreeMap<String, SettingsPatch>) -> Result<()> {
+    let file = PresetsFile {
+        presets: presets.clone(),
+    };
+    let text = toml::to_string_pretty(&file)
+        .map_err(|e| Error::Config(format!("failed to serialize presets: {e}")))?;
+    write_text(path, &text)
+}
+
+fn write_text(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+fn require_file(path: &Path, label: &str) -> Result<()> {
+    if path.exists() {
+        Ok(())
+    } else {
+        Err(Error::Config(format!(
+            "{label} file not found: {}",
+            path.display()
+        )))
+    }
+}
+
+fn resolve_default(config: &mut AppConfig) {
+    if config.presets.contains_key(&config.default_preset) {
+        return;
+    }
+    let missing = config.default_preset.clone();
+    let fallback = if config.presets.contains_key("classic") {
+        "classic".to_string()
+    } else {
+        config
+            .presets
+            .keys()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "classic".to_string())
+    };
+    config.warnings.push(format!(
+        "default preset '{missing}' is not defined; using '{fallback}'"
+    ));
+    config.default_preset = fallback;
+}
+
+fn warn_legacy_project_files(config: &mut AppConfig) {
+    for name in [CONFIG_FILE, PRESETS_FILE] {
+        if Path::new(name).exists() {
+            config.warnings.push(format!(
+                "./{name} is ignored; project configuration lives in {PROJECT_DIR}/"
+            ));
+        }
+    }
+}
+
+fn audit_program(path: &Path, value: &Value, warnings: &mut Vec<String>) {
+    let Some(table) = value.as_table() else {
+        warnings.push(format!("{}: expected a table", path.display()));
+        return;
+    };
+    for key in table.keys() {
+        if key == "default_preset" {
+            continue;
+        }
+        let hint = match key.as_str() {
+            "presets" => " (presets now live in presets.toml)",
+            "gui" => " (GUI settings are not implemented yet)",
+            _ => "",
+        };
+        warnings.push(format!("{}: unknown key `{key}`{hint}", path.display()));
+    }
+    if let Some(value) = table.get("default_preset") {
+        if !value.is_str() {
+            warnings.push(format!(
+                "{}: `default_preset` must be a string",
+                path.display()
+            ));
+        }
+    }
+}
+
+fn audit_presets(path: &Path, value: &Value, warnings: &mut Vec<String>) {
+    let Some(table) = value.as_table() else {
+        warnings.push(format!("{}: expected a table", path.display()));
+        return;
+    };
+    for key in table.keys() {
+        if key != "presets" {
+            warnings.push(format!("{}: unknown top-level key `{key}`", path.display()));
+        }
+    }
+    let Some(presets) = table.get("presets") else {
+        return;
+    };
+    let Some(presets) = presets.as_table() else {
+        warnings.push(format!("{}: `presets` must be a table", path.display()));
+        return;
+    };
+    for (name, preset) in presets {
+        let Some(patch) = preset.as_table() else {
+            warnings.push(format!(
+                "{}: preset '{name}' must be a table",
+                path.display()
+            ));
+            continue;
+        };
+        audit_patch(path, name, patch, warnings);
+    }
+}
+
+fn audit_patch(path: &Path, name: &str, patch: &toml::Table, warnings: &mut Vec<String>) {
+    let mut warn = |message: &str| {
+        warnings.push(format!("{}: preset '{name}': {message}", path.display()));
+    };
+
+    for key in patch.keys() {
+        if PATCH_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        let hint = match key.as_str() {
+            "palette" => " (renamed to `color_set`)",
+            "family" => " (the family is derived from `style`)",
+            _ => "",
+        };
+        warn(&format!("unknown key `{key}`{hint}"));
+    }
+
+    if let Some(Value::String(style)) = patch.get("style") {
+        let canonical = match style.as_str() {
+            "dots" | "dot" => Some("circle"),
+            "diffusion" | "floydsteinberg" => Some("floyd-steinberg"),
+            "bayer" => Some("ordered"),
+            "glyph" | "ascii" => Some("ramp"),
+            "line" | "hatch" => Some("lines"),
+            _ => None,
+        };
+        if let Some(canonical) = canonical {
+            warn(&format!(
+                "style `{style}` is a legacy alias; use `{canonical}`"
+            ));
+        }
+    }
+
+    let has = |key: &str| patch.contains_key(key);
+    if has("dot_shape") {
+        warn("`dot_shape` is deprecated; use a shape style such as `style = \"ellipse\"`");
+    }
+
+    let Ok(resolved) = Value::Table(patch.clone()).try_into::<SettingsPatch>() else {
+        return;
+    };
+    let settings = resolved.apply(&HalftoneSettings::default());
+    let family = settings.style.family();
+
+    match family {
+        Family::Dots => {
+            if has("color_set") {
+                warn("`color_set` is ignored for the Dots family");
+            }
+            if has("bayer_size") {
+                warn("`bayer_size` only applies to Ordered");
+            }
+        }
+        Family::Palette => {
+            if has("angle") {
+                warn("`angle` is ignored for the Palette family");
+            }
+            if has("max_dot_scale") {
+                warn("`max_dot_scale` is ignored for the Palette family");
+            }
+            if settings.style != PatternStyle::Ordered && has("bayer_size") {
+                warn("`bayer_size` only applies to Ordered");
+            }
+            if settings.palette != PaletteName::Ink {
+                if has("color_mode") {
+                    warn("`color_mode` is ignored when a color set is selected");
+                }
+                if has("foreground") {
+                    warn("`foreground` is ignored when a color set is selected");
+                }
+            }
+        }
+        Family::Glyph => {
+            for key in ["color_set", "angle", "max_dot_scale", "bayer_size"] {
+                if has(key) {
+                    warn(&format!("`{key}` is ignored for the Glyph family"));
+                }
+            }
+        }
+    }
+    if has("dot_shape") && family != Family::Dots {
+        warn("`dot_shape` is ignored for this family");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::HalftoneSettings;
 
-    fn temp_file(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("halftone-config-{}", std::process::id()));
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("halftone-config-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir.join(name)
+        dir
+    }
+
+    fn write(path: &Path, text: &str) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, text).unwrap();
     }
 
     #[test]
-    fn builtin_config_round_trips_through_toml() {
-        let cfg = AppConfig::default();
-        let text = to_toml(&cfg).unwrap();
-        let parsed: ConfigFile = toml::from_str(&text).unwrap();
-        assert!(parsed.presets.contains_key("classic"));
-        assert_eq!(parsed.default_preset.as_deref(), Some("classic"));
+    fn init_writes_and_refuses_to_overwrite() {
+        let dir = temp_dir("init");
+        let paths = init_project(&dir, false).unwrap();
+        assert_eq!(paths.len(), 2);
+        assert!(paths[0].exists() && paths[1].exists());
+
+        let config: ProgramFile =
+            toml::from_str(&std::fs::read_to_string(&paths[0]).unwrap()).unwrap();
+        assert_eq!(config.default_preset.as_deref(), Some("classic"));
+
+        let presets: PresetsFile =
+            toml::from_str(&std::fs::read_to_string(&paths[1]).unwrap()).unwrap();
+        assert!(presets.presets.contains_key("classic"));
+        assert!(presets.presets.contains_key("blueprint"));
+        assert!(!presets.presets.contains_key("test"));
+
+        assert!(init_project(&dir, false).is_err());
+        assert!(init_project(&dir, true).is_ok());
     }
 
     #[test]
-    fn custom_preset_overrides_builtin() {
-        let text = r#"
-            default_preset = "wide"
+    fn layers_apply_project_then_user() {
+        let dir = temp_dir("layers");
+        let project_config = dir.join("project-config.toml");
+        let project_presets = dir.join("project-presets.toml");
+        let user_config = dir.join("user-config.toml");
+        let user_presets = dir.join("user-presets.toml");
+        write(&project_config, "default_preset = \"project\"\n");
+        write(&user_config, "default_preset = \"user\"\n");
+        write(
+            &project_presets,
+            "[presets.project]\nstyle = \"circle\"\ncell_size = 5.0\n",
+        );
+        write(
+            &user_presets,
+            "[presets.user]\nstyle = \"circle\"\ncell_size = 7.0\n",
+        );
 
-            [presets.wide]
-            cell_size = 20.0
-        "#;
-        let file: ConfigFile = toml::from_str(text).unwrap();
-        let cfg = AppConfig::default().with_overrides(file.default_preset, file.presets);
-        let settings = cfg.resolve("wide").unwrap();
-        assert_eq!(settings.cell_size, 20.0);
-        assert_eq!(settings.style, crate::settings::PatternStyle::Circle);
-    }
-
-    #[test]
-    fn project_layer_overrides_user_preset() {
-        let user = temp_file("user.toml");
-        std::fs::write(
-            &user,
-            "default_preset = \"personal\"\n\n[presets.wide]\ncell_size = 20.0\n",
+        let config = load_from_paths(
+            Some(&project_config),
+            Some(&project_presets),
+            Some(&user_config),
+            Some(&user_presets),
         )
         .unwrap();
-        let project = temp_file("project.toml");
-        std::fs::write(&project, "[presets.wide]\ncell_size = 3.0\n").unwrap();
-
-        let cfg = load_from_paths(Some(&user), Some(&project)).unwrap();
-        // The project file does not set a default, so the user default survives.
-        assert_eq!(cfg.default_preset, "personal");
-        assert_eq!(cfg.resolve("wide").unwrap().cell_size, 3.0);
+        assert_eq!(config.default_preset, "user");
+        assert_eq!(config.resolve("project").unwrap().cell_size, 5.0);
+        assert_eq!(config.resolve("user").unwrap().cell_size, 7.0);
     }
 
     #[test]
-    fn missing_layers_are_skipped() {
-        let user = temp_file("absent-user.toml");
-        let project = temp_file("absent-project.toml");
-        let cfg = load_from_paths(Some(&user), Some(&project)).unwrap();
-        assert_eq!(cfg.default_preset, AppConfig::default().default_preset);
-        assert!(cfg.resolve("classic").is_some());
+    fn default_preset_falls_back_with_a_warning() {
+        let dir = temp_dir("default");
+        let config_path = dir.join("config.toml");
+        write(&config_path, "default_preset = \"missing\"\n");
+        let config = load_from_paths(None, None, Some(&config_path), None).unwrap();
+        assert_eq!(config.default_preset, "classic");
+        assert!(
+            config
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("missing")),
+            "{:?}",
+            config.warnings
+        );
     }
 
     #[test]
-    fn explicit_path_replaces_other_layers() {
-        let explicit = temp_file("explicit.toml");
-        std::fs::write(
-            &explicit,
-            "default_preset = \"solo\"\n\n[presets.solo]\nangle = 12.0\n",
-        )
-        .unwrap();
-        let cfg = load(Some(&explicit)).unwrap();
-        assert_eq!(cfg.default_preset, "solo");
-        assert_eq!(cfg.resolve("solo").unwrap().angle, 12.0);
-        // Built-ins remain available alongside the explicit file.
-        assert!(cfg.resolve("classic").is_some());
+    fn color_set_is_accepted_and_palette_is_reported() {
+        let dir = temp_dir("color-set");
+        let presets = dir.join("presets.toml");
+        write(
+            &presets,
+            "[presets.ok]\nstyle = \"ordered\"\ncolor_set = \"game-boy\"\n\n\
+             [presets.old]\nstyle = \"ordered\"\npalette = \"game-boy\"\n",
+        );
+        let config = load_from_paths(None, Some(&presets), None, None).unwrap();
+        assert_eq!(config.resolve("ok").unwrap().palette, PaletteName::GameBoy);
+        assert!(
+            config
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("palette") && warning.contains("color_set")),
+            "{:?}",
+            config.warnings
+        );
     }
 
     #[test]
-    fn missing_explicit_path_is_an_error() {
-        let missing = temp_file("does-not-exist.toml");
-        assert!(load(Some(&missing)).is_err());
+    fn ignored_keys_are_reported_by_family() {
+        let dir = temp_dir("ignored");
+        let presets = dir.join("presets.toml");
+        write(
+            &presets,
+            "[presets.dots]\nstyle = \"circle\"\nbayer_size = 8\n\n\
+             [presets.floyd]\nstyle = \"floyd-steinberg\"\nangle = 45.0\n\
+             color_set = \"auto\"\ncolor_mode = \"cmyk\"\n\n\
+             [presets.glyph]\nstyle = \"ramp\"\nangle = 12.0\ncolor_set = \"mono\"\n",
+        );
+        let config = load_from_paths(None, Some(&presets), None, None).unwrap();
+        let warnings = config.warnings.join("\n");
+        assert!(warnings.contains("bayer_size"), "{warnings}");
+        assert!(warnings.contains("angle"), "{warnings}");
+        assert!(warnings.contains("color_mode"), "{warnings}");
+        assert!(warnings.contains("Glyph family"), "{warnings}");
     }
 
     #[test]
-    fn malformed_file_reports_the_path() {
-        let broken = temp_file("broken.toml");
-        std::fs::write(&broken, "this is not = = toml").unwrap();
-        let error = load(Some(&broken)).unwrap_err().to_string();
-        assert!(error.contains("broken.toml"), "error was: {error}");
+    fn program_config_ignores_a_legacy_presets_table() {
+        let dir = temp_dir("legacy-presets");
+        let config_path = dir.join("config.toml");
+        write(
+            &config_path,
+            "default_preset = \"classic\"\n\n[presets.old]\nstyle = \"circle\"\n",
+        );
+        let config = load_from_paths(None, None, Some(&config_path), None).unwrap();
+        assert!(
+            config
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("presets now live in presets.toml")),
+            "{:?}",
+            config.warnings
+        );
+        assert!(config.resolve("old").is_none());
     }
 
     #[test]
-    fn save_target_prefers_the_explicit_path() {
-        let explicit = temp_file("target.toml");
-        assert_eq!(save_target(Some(&explicit)).unwrap(), explicit);
+    fn save_preset_keeps_only_file_presets() {
+        let dir = temp_dir("save");
+        let path = dir.join("presets.toml");
+        let settings = HalftoneSettings {
+            cell_size: 9.0,
+            ..HalftoneSettings::default()
+        };
+        save_preset(&path, "mine", &settings).unwrap();
+        let file = read_presets_file(&path).unwrap();
+        assert_eq!(file.presets.len(), 1);
+        assert!(file.presets.contains_key("mine"));
+        assert!(!file.presets.contains_key("classic"));
     }
 
     #[test]
-    fn user_config_path_ends_in_halftone_config_toml() {
-        let Some(path) = user_config_path() else {
+    fn missing_explicit_file_is_an_error() {
+        let dir = temp_dir("missing");
+        assert!(load(Some(&dir.join("absent.toml")), None).is_err());
+        assert!(load(None, Some(&dir.join("absent.toml"))).is_err());
+    }
+
+    #[test]
+    fn user_paths_end_in_the_expected_names() {
+        let Some(config) = user_config_path() else {
+            return;
+        };
+        let Some(presets) = user_presets_path() else {
             return;
         };
         assert_eq!(
-            path.file_name().and_then(|name| name.to_str()),
-            Some("config.toml")
+            config.file_name().and_then(|n| n.to_str()),
+            Some(CONFIG_FILE)
         );
-        assert!(
-            path.ancestors()
-                .any(|part| part.file_name().and_then(|name| name.to_str()) == Some("halftone")),
-            "no halftone directory in {}",
-            path.display()
+        assert_eq!(
+            presets.file_name().and_then(|n| n.to_str()),
+            Some(PRESETS_FILE)
         );
     }
 }

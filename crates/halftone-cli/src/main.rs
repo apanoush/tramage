@@ -30,8 +30,20 @@ enum Command {
     Image(ImageArgs),
     /// Render an OBJ mesh, rotate it, and convert the result.
     Mesh(MeshArgs),
+    /// Write a project defaults/ folder from the built-ins.
+    Init(InitArgs),
     /// Inspect and edit presets.
     Preset(PresetArgs),
+}
+
+#[derive(Args)]
+struct InitArgs {
+    /// Folder to write.
+    #[arg(long, default_value = "defaults", value_name = "DIR")]
+    dir: PathBuf,
+    /// Overwrite existing files.
+    #[arg(long)]
+    force: bool,
 }
 
 #[derive(Args)]
@@ -60,9 +72,12 @@ struct CommonArgs {
     /// Preset name. Defaults to the config's `default_preset`.
     #[arg(long)]
     preset: Option<String>,
-    /// Config file. Replaces the user and project configs.
+    /// Program config file. Replaces the user and project settings.
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
+    /// Presets file. Replaces the user and project presets.
+    #[arg(long, value_name = "PATH")]
+    presets: Option<PathBuf>,
     /// Output width in pixels.
     #[arg(long)]
     width: Option<u32>,
@@ -82,9 +97,9 @@ struct SettingsOverrides {
     /// `diffusion` are accepted as aliases for `circle` and `floyd-steinberg`.
     #[arg(long, value_enum)]
     style: Option<StyleArg>,
-    /// Fixed output palette for palette styles.
+    /// Fixed output color set for palette styles.
     #[arg(long, value_enum)]
-    palette: Option<PaletteArg>,
+    color_set: Option<PaletteArg>,
     /// Cell size in reference pixels (720 px canvas long side).
     #[arg(long)]
     cell_size: Option<f32>,
@@ -140,7 +155,7 @@ impl SettingsOverrides {
         if let Some(v) = self.style {
             settings.style = v.into();
         }
-        if let Some(v) = self.palette {
+        if let Some(v) = self.color_set {
             settings.palette = v.into();
         }
         if let Some(v) = self.cell_size {
@@ -246,27 +261,51 @@ struct PresetArgs {
 enum PresetCommand {
     /// List available presets.
     List {
-        /// Config file. Replaces the user and project configs.
+        /// Program config file. Replaces the user and project settings.
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
+        /// Presets file. Replaces the user and project presets.
+        #[arg(long, value_name = "PATH")]
+        presets: Option<PathBuf>,
     },
     /// Print one preset as TOML.
     Show {
         name: String,
-        /// Config file. Replaces the user and project configs.
+        /// Program config file. Replaces the user and project settings.
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
+        /// Presets file. Replaces the user and project presets.
+        #[arg(long, value_name = "PATH")]
+        presets: Option<PathBuf>,
     },
     /// Print where configuration is loaded from and saved to.
     Path {
-        /// Config file that overrides the default save location.
+        /// Program config file that overrides the defaults.
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
+        /// Presets file that overrides the defaults.
+        #[arg(long, value_name = "PATH")]
+        presets: Option<PathBuf>,
+    },
+    /// Report unknown or ignored preset fields.
+    Check {
+        /// Program config file. Replaces the user and project settings.
+        #[arg(long, value_name = "PATH")]
+        config: Option<PathBuf>,
+        /// Presets file. Replaces the user and project presets.
+        #[arg(long, value_name = "PATH")]
+        presets: Option<PathBuf>,
     },
     /// Save settings as a preset.
     Save {
         name: String,
-        /// Config file to write. Defaults to the user config.
+        /// Presets file to write. Defaults to the user presets.
+        #[arg(long, value_name = "PATH")]
+        presets: Option<PathBuf>,
+        /// Write into ./defaults/presets.toml.
+        #[arg(long, conflicts_with = "presets")]
+        project: bool,
+        /// Program config used to resolve the base default preset.
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
         /// Base preset to copy before applying overrides.
@@ -380,19 +419,30 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Image(args) => run_image(args),
         Command::Mesh(args) => run_mesh(args),
+        Command::Init(args) => run_init(args),
         Command::Preset(args) => run_preset(args),
     }
 }
 
+fn run_init(args: InitArgs) -> Result<()> {
+    let paths = config::init_project(&args.dir, args.force)?;
+    for path in paths {
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
 fn run_image(args: ImageArgs) -> Result<()> {
-    let settings = resolve_settings(&args.common)?;
+    let (settings, config) = resolve_settings(&args.common)?;
+    print_warnings(&config);
     let job = Job::image(&args.input, settings.clone());
     let result = pipeline::render(&job).context("rendering failed")?;
     finish(&args.input, &args.common, &settings, &result)
 }
 
 fn run_mesh(args: MeshArgs) -> Result<()> {
-    let settings = resolve_settings(&args.common)?;
+    let (settings, config) = resolve_settings(&args.common)?;
+    print_warnings(&config);
     let mut job = Job::mesh(&args.input, settings.clone());
     args.camera.apply(&mut job.camera)?;
     let result = pipeline::render(&job).context("rendering failed")?;
@@ -401,16 +451,25 @@ fn run_mesh(args: MeshArgs) -> Result<()> {
 
 fn run_preset(args: PresetArgs) -> Result<()> {
     match args.command {
-        PresetCommand::List { config: path } => {
-            let cfg = config::load(path.as_deref())?;
+        PresetCommand::List {
+            config: config_path,
+            presets,
+        } => {
+            let cfg = config::load(config_path.as_deref(), presets.as_deref())?;
+            print_warnings(&cfg);
             for name in cfg.preset_names() {
                 let marker = if name == cfg.default_preset { " *" } else { "" };
                 println!("{name}{marker}");
             }
             Ok(())
         }
-        PresetCommand::Show { name, config: path } => {
-            let cfg = config::load(path.as_deref())?;
+        PresetCommand::Show {
+            name,
+            config: config_path,
+            presets,
+        } => {
+            let cfg = config::load(config_path.as_deref(), presets.as_deref())?;
+            print_warnings(&cfg);
             let patch = cfg
                 .presets
                 .get(&name)
@@ -418,33 +477,75 @@ fn run_preset(args: PresetArgs) -> Result<()> {
             print!("{}", config::describe_patch(patch)?);
             Ok(())
         }
-        PresetCommand::Path { config: path } => {
-            let target = config::save_target(path.as_deref())?;
+        PresetCommand::Path {
+            config: config_path,
+            presets,
+        } => {
+            let target = config::save_target(presets.as_deref())?;
             println!(
-                "user config:    {}",
+                "user config:     {}",
                 path_label(config::user_config_path().as_deref())
             );
             println!(
-                "project config: {}",
+                "user presets:    {}",
+                path_label(config::user_presets_path().as_deref())
+            );
+            println!(
+                "project config:  {}",
                 path_label(config::project_config_path().as_deref())
             );
-            println!("save target:    {}", target.display());
+            println!(
+                "project presets: {}",
+                path_label(config::project_presets_path().as_deref())
+            );
+            if let Some(path) = config_path {
+                println!("config override: {}", path.display());
+            }
+            if let Some(path) = presets {
+                println!("presets override: {}", path.display());
+            }
+            println!("save target:     {}", target.display());
+            Ok(())
+        }
+        PresetCommand::Check {
+            config: config_path,
+            presets,
+        } => {
+            let cfg = config::load(config_path.as_deref(), presets.as_deref())?;
+            if cfg.warnings.is_empty() {
+                println!("configuration is clean");
+            } else {
+                for warning in &cfg.warnings {
+                    eprintln!("warning: {warning}");
+                }
+                println!("{} warning(s)", cfg.warnings.len());
+            }
             Ok(())
         }
         PresetCommand::Save {
             name,
-            config: path,
+            presets,
+            project,
+            config: config_path,
             preset,
             overrides,
         } => {
-            let target = config::save_target(path.as_deref())?;
-            let cfg = config::load_for_save(path.as_deref())?;
+            // The target file may not exist yet; only use it as a layer when it
+            // does.
+            let existing_presets = presets.as_deref().filter(|path| path.exists());
+            let cfg = config::load(config_path.as_deref(), existing_presets)?;
+            print_warnings(&cfg);
             let base_name = preset.unwrap_or_else(|| cfg.default_preset.clone());
             let mut settings = cfg
                 .resolve(&base_name)
                 .ok_or_else(|| anyhow!("unknown base preset '{base_name}'"))?;
             overrides.apply(&mut settings);
             settings.validate().map_err(|e| anyhow!(e))?;
+            let target = if project {
+                PathBuf::from("defaults").join("presets.toml")
+            } else {
+                config::save_target(presets.as_deref())?
+            };
             config::save_preset(&target, &name, &settings)?;
             println!("saved preset '{name}' to {}", target.display());
             Ok(())
@@ -459,8 +560,14 @@ fn path_label(path: Option<&Path>) -> String {
     }
 }
 
-fn resolve_settings(common: &CommonArgs) -> Result<HalftoneSettings> {
-    let cfg: AppConfig = config::load(common.config.as_deref())?;
+fn print_warnings(config: &AppConfig) {
+    for warning in &config.warnings {
+        eprintln!("warning: {warning}");
+    }
+}
+
+fn resolve_settings(common: &CommonArgs) -> Result<(HalftoneSettings, AppConfig)> {
+    let cfg: AppConfig = config::load(common.config.as_deref(), common.presets.as_deref())?;
     let name = common
         .preset
         .clone()
@@ -476,7 +583,7 @@ fn resolve_settings(common: &CommonArgs) -> Result<HalftoneSettings> {
         settings.height = common.height;
     }
     settings.validate().map_err(|e| anyhow!(e))?;
-    Ok(settings)
+    Ok((settings, cfg))
 }
 
 /// Output encoding, selected by the output path extension.

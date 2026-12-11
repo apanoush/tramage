@@ -71,7 +71,7 @@ threshold matrices and error propagation are defined in raster order.
 
 ## Palette quantization
 
-The Palette family replaces the ink model with a fixed color set. `palette`
+The Palette family replaces the ink model with a fixed color set. `color_set`
 selects the set (`ink`, `mono`, `game-boy`, `cga`, `pico8`, `auto`);
 `halftone::quantize` averages each block's tone-adjusted RGB and picks the
 nearest palette color in sRGB. `auto` derives 16 colors from the image with
@@ -118,14 +118,19 @@ circles are emitted as rotated polygons. See
 
 ## Configuration
 
-`AppConfig` holds a default preset name and a map of `SettingsPatch`. A patch
-only lists the fields that differ from `HalftoneSettings::default`, so config
-files stay readable.
+`AppConfig` holds the resolved default preset, a map of `SettingsPatch` and any
+warnings from the audit. A patch only lists the fields that differ from
+`HalftoneSettings::default`, so files stay readable.
 
-Locations are resolved by `config`: built-in presets first, then the user config
-from `ProjectDirs` (`~/.config/halftone/config.toml` on Linux), then the project
-`./config.toml`. `load_from_paths` applies them in order, so a project can
-override personal defaults. An explicit `--config` path replaces the user and
-project layers, while `save_target` selects the user config for writes unless an
-explicit path is given. See
-[decisions/0004](decisions/0004-config-locations.md).
+Program settings (`config.toml`) and presets (`presets.toml`) are separate.
+Locations are resolved by `config` from lowest to highest precedence:
+
+1. built-in presets,
+2. project defaults in `./defaults/`,
+3. user files from `ProjectDirs` (`~/.config/halftone/` on Linux),
+4. explicit `--config` and `--presets` paths.
+
+`halftone init` writes the project baseline. The audit reports unknown keys and
+keys ignored by the resolved family without failing the load. `save_target`
+selects the user presets file unless an explicit path is given. See
+[decisions/0012](decisions/0012-config-files-and-defaults.md).

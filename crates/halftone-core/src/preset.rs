@@ -10,6 +10,8 @@ use crate::settings::{ColorMode, HalftoneSettings, PatternStyle, SettingsPatch};
 pub struct AppConfig {
     pub default_preset: String,
     pub presets: BTreeMap<String, SettingsPatch>,
+    /// Non-fatal problems found while loading the configuration files.
+    pub warnings: Vec<String>,
 }
 
 impl Default for AppConfig {
@@ -17,6 +19,7 @@ impl Default for AppConfig {
         Self {
             default_preset: "classic".to_string(),
             presets: builtin_presets(),
+            warnings: Vec::new(),
         }
     }
 }
@@ -101,6 +104,38 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
     );
 
     map.insert(
+        "duotone".into(),
+        SettingsPatch {
+            style: Some(PatternStyle::Circle),
+            cell_size: Some(5.0),
+            color_mode: Some(ColorMode::Cmyk),
+            ..patch()
+        },
+    );
+
+    map.insert(
+        "blueprint".into(),
+        SettingsPatch {
+            style: Some(PatternStyle::Lines),
+            cell_size: Some(5.0),
+            angle: Some(0.0),
+            foreground: Some(crate::color::Rgba::rgb(27, 79, 156)),
+            ..patch()
+        },
+    );
+
+    map.insert(
+        "bold".into(),
+        SettingsPatch {
+            style: Some(PatternStyle::Circle),
+            cell_size: Some(8.0),
+            angle: Some(45.0),
+            contrast: Some(1.25),
+            ..patch()
+        },
+    );
+
+    map.insert(
         "ink".into(),
         SettingsPatch {
             style: Some(PatternStyle::Lines),
@@ -157,6 +192,17 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
             angle: Some(30.0),
             brightness: Some(0.05),
             contrast: Some(0.9),
+            ..patch()
+        },
+    );
+
+    map.insert(
+        "sparse".into(),
+        SettingsPatch {
+            style: Some(PatternStyle::Circle),
+            cell_size: Some(14.0),
+            angle: Some(20.0),
+            max_dot_scale: Some(1.1),
             ..patch()
         },
     );
