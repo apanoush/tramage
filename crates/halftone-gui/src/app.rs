@@ -111,10 +111,21 @@ impl Param {
         }
     }
 
+    /// Whether the parameter changes the output for the current settings.
+    ///
+    /// Palette quantization and glyph rendering are axis-aligned and have no
+    /// dot size, so Angle and Dot scale only apply to the Dots family.
+    fn is_relevant(self, settings: &HalftoneSettings) -> bool {
+        match self {
+            Self::Angle | Self::MaxDotScale => settings.style.family() == Family::Dots,
+            _ => true,
+        }
+    }
+
     /// Slider range.
     fn range(self) -> RangeInclusive<f32> {
         match self {
-            Self::CellSize => 2.0..=40.0,
+            Self::CellSize => 1.0..=40.0,
             Self::Angle | Self::RotX | Self::RotY | Self::RotZ => -180.0..=180.0,
             Self::MaxDotScale => 0.2..=1.6,
             Self::Contrast => 0.2..=2.5,
@@ -869,7 +880,7 @@ impl Halftone {
         .spacing(8);
         if self.settings.style.family() == Family::Palette {
             pattern = pattern.push(labeled(
-                "Palette",
+                "Color set",
                 pick_list(
                     &PALETTES[..],
                     Some(self.settings.palette),
@@ -889,10 +900,12 @@ impl Halftone {
                 .width(Length::Fill),
             ));
         }
-        pattern = pattern
-            .push(self.param_row(Param::CellSize))
-            .push(self.param_row(Param::Angle))
-            .push(self.param_row(Param::MaxDotScale));
+        pattern = pattern.push(self.param_row(Param::CellSize));
+        for param in [Param::Angle, Param::MaxDotScale] {
+            if param.is_relevant(&self.settings) {
+                pattern = pattern.push(self.param_row(param));
+            }
+        }
         if self.settings.style == PatternStyle::Ordered {
             pattern = pattern.push(labeled(
                 "Matrix",
@@ -1006,33 +1019,40 @@ impl Halftone {
     }
 
     fn canvas(&self) -> Element<'_, Message> {
+        let mesh = self.source.is_mesh();
         let inner: Element<'_, Message> = match &self.preview {
-            Some(preview) => image(preview.handle.clone())
+            Some(preview) if mesh => image(preview.handle.clone())
                 .content_fit(ContentFit::Contain)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+            Some(preview) => image::viewer(preview.handle.clone())
+                .content_fit(ContentFit::Contain)
+                .min_scale(1.0)
+                .max_scale(8.0)
+                .scale_step(0.15)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into(),
             None if self.loading => text("Loading...").into(),
             None => text("Open an image or an OBJ mesh to begin.").into(),
         };
-        let interaction = if self.source.is_mesh() {
-            mouse::Interaction::Grab
+        let canvas = container(inner)
+            .center(Length::Fill)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(12)
+            .style(canvas_style);
+        if mesh {
+            mouse_area(canvas)
+                .on_press(Message::PreviewPressed)
+                .on_release(Message::PreviewReleased)
+                .on_move(Message::PreviewMoved)
+                .interaction(mouse::Interaction::Grab)
+                .into()
         } else {
-            mouse::Interaction::Idle
-        };
-        mouse_area(
-            container(inner)
-                .center(Length::Fill)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .padding(12)
-                .style(canvas_style),
-        )
-        .on_press(Message::PreviewPressed)
-        .on_release(Message::PreviewReleased)
-        .on_move(Message::PreviewMoved)
-        .interaction(interaction)
-        .into()
+            canvas.into()
+        }
     }
 }
 
@@ -1332,6 +1352,49 @@ mod tests {
         app.source = image_source(solid(255, 8));
         let _ = app.update(Message::PreviewPressed);
         assert!(!app.dragging);
+    }
+
+    #[test]
+    fn family_relevance_hides_angle_and_dot_scale() {
+        let dots = HalftoneSettings::default();
+        assert!(Param::Angle.is_relevant(&dots));
+        assert!(Param::MaxDotScale.is_relevant(&dots));
+
+        for style in [
+            PatternStyle::Ordered,
+            PatternStyle::FloydSteinberg,
+            PatternStyle::Riemersma,
+            PatternStyle::Atkinson,
+            PatternStyle::Ramp,
+        ] {
+            let settings = HalftoneSettings {
+                style,
+                ..HalftoneSettings::default()
+            };
+            assert!(!Param::Angle.is_relevant(&settings), "{style}");
+            assert!(!Param::MaxDotScale.is_relevant(&settings), "{style}");
+            assert!(Param::CellSize.is_relevant(&settings), "{style}");
+            assert!(Param::Contrast.is_relevant(&settings), "{style}");
+        }
+    }
+
+    #[test]
+    fn palette_family_allows_one_pixel_cells() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(120, 32));
+        let _ = app.update(Message::FamilySelected(Family::Palette));
+        let _ = app.update(Message::ParamSlider(Param::CellSize, 0.5));
+        assert_eq!(app.settings.cell_size, 1.0);
+    }
+
+    #[test]
+    fn view_builds_for_every_family() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(120, 32));
+        for family in Family::ALL {
+            let _ = app.update(Message::FamilySelected(family));
+            let _ = app.view();
+        }
     }
 
     #[test]

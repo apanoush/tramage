@@ -49,4 +49,4 @@ overrides, and calls `pipeline::render`.
 
 ### halftone-gui
 
-The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. Every slider has a numeric text box. For meshes it calls the rasterizer directly and supports drag rotation.
+The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. The panel shows only the controls that affect the current family. Every slider has a numeric text box. Image previews scroll-zoom and drag-pan; for meshes it calls the rasterizer directly and supports drag rotation.
