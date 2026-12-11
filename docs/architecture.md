@@ -52,7 +52,7 @@ Dot and line patterns are laid out on a lattice rotated by the screen angle.
 - `halftone::grid::LineGrid` does the same in one dimension for parallel line
   bands. Line width is proportional to band coverage.
 
-Ordered and diffusion patterns work on an axis-aligned cell grid because their
+Ordered and diffusion patterns work on an axis-aligned `BlockGrid` because their
 threshold matrices and error propagation are defined in raster order.
 
 ## 3D rendering

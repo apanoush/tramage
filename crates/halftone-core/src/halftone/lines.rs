@@ -43,8 +43,8 @@ where
 {
     let grid = LineGrid::new(map, spacing, angle_deg);
     let spacing = grid.spacing;
-    let (sin, cos) = (grid.sin, grid.cos);
-    let origin = grid.origin;
+    let (sin, cos) = grid.sin_cos();
+    let origin = grid.origin();
     let diagonal = ((map.width as f32).powi(2) + (map.height as f32).powi(2)).sqrt();
     let half_len = diagonal * 0.5 + spacing;
     let scale = max_scale.max(0.01);

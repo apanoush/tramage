@@ -8,6 +8,8 @@
 use crate::coverage::CoverageMap;
 use crate::shape::Geometry;
 
+use super::grid::BlockGrid;
+
 const BAYER4: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 const BAYER8: [[u8; 8]; 8] = [
@@ -23,30 +25,26 @@ const BAYER8: [[u8; 8]; 8] = [
 
 /// Render the ordered dither.
 pub fn render(map: &CoverageMap, cell: f32, matrix_size: u8) -> Vec<Geometry> {
-    let cell = cell.max(1.0);
-    let cols = (map.width as f32 / cell).ceil().max(1.0) as u32;
-    let rows = (map.height as f32 / cell).ceil().max(1.0) as u32;
+    let grid = BlockGrid::new(map, cell);
     let use_eight = matrix_size != 4;
     let mut out = Vec::new();
 
-    for j in 0..rows {
-        for i in 0..cols {
-            let x = i as f32 * cell;
-            let y = j as f32 * cell;
-            if x >= map.width as f32 || y >= map.height as f32 {
-                continue;
-            }
-            let coverage = map.average(x, y, cell, cell);
+    for j in 0..grid.rows {
+        for i in 0..grid.cols {
             let threshold = if use_eight {
                 (BAYER8[(j % 8) as usize][(i % 8) as usize] as f32 + 0.5) / 64.0
             } else {
                 (BAYER4[(j % 4) as usize][(i % 4) as usize] as f32 + 0.5) / 16.0
             };
-            if coverage > threshold {
-                let w = cell.min(map.width as f32 - x);
-                let h = cell.min(map.height as f32 - y);
-                if w > 0.0 && h > 0.0 {
-                    out.push(Geometry::Rect { x, y, w, h });
+            if grid.get(i, j) > threshold {
+                let block = grid.block(i, j);
+                if block.w > 0.0 && block.h > 0.0 {
+                    out.push(Geometry::Rect {
+                        x: block.x,
+                        y: block.y,
+                        w: block.w,
+                        h: block.h,
+                    });
                 }
             }
         }
