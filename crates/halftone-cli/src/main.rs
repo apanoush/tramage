@@ -117,6 +117,15 @@ struct SettingsOverrides {
     /// Ordered dither matrix size (4 or 8).
     #[arg(long)]
     bayer_size: Option<u8>,
+    /// Crop the canvas to the ink bounding box.
+    #[arg(long)]
+    crop: bool,
+    /// Force cropping off, overriding the preset.
+    #[arg(long)]
+    no_crop: bool,
+    /// Padding around the cropped ink, in pixels.
+    #[arg(long)]
+    crop_margin: Option<f32>,
 }
 
 impl SettingsOverrides {
@@ -162,6 +171,15 @@ impl SettingsOverrides {
         }
         if let Some(v) = self.bayer_size {
             settings.bayer_size = v;
+        }
+        if self.crop {
+            settings.crop = true;
+        }
+        if self.no_crop {
+            settings.crop = false;
+        }
+        if let Some(v) = self.crop_margin {
+            settings.crop_margin = v;
         }
     }
 }
@@ -455,4 +473,29 @@ fn parse_vec3(raw: &str) -> Result<[f32; 3]> {
             .with_context(|| format!("'{}' is not a number", part))?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crop_overrides_apply_to_settings() {
+        let mut settings = HalftoneSettings::default();
+        SettingsOverrides {
+            crop: true,
+            crop_margin: Some(12.0),
+            ..SettingsOverrides::default()
+        }
+        .apply(&mut settings);
+        assert!(settings.crop);
+        assert_eq!(settings.crop_margin, 12.0);
+
+        SettingsOverrides {
+            no_crop: true,
+            ..SettingsOverrides::default()
+        }
+        .apply(&mut settings);
+        assert!(!settings.crop);
+    }
 }

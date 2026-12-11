@@ -10,3 +10,4 @@
 - [0003 Pixel-based canvas for v1](decisions/0003-pixel-based-canvas.md)
 - [0004 Configuration locations](decisions/0004-config-locations.md)
 - [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)
+- [0006 Ink bounding box crop](decisions/0006-ink-bounding-box-crop.md)

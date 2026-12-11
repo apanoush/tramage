@@ -63,6 +63,8 @@ color and a list of `Geometry` primitives (circle, rect, ellipse, polygon).
 circles are emitted as rotated polygons. See
 [decisions/0002](decisions/0002-hand-written-svg-writer.md).
 
+`SvgDoc::cropped(margin)` trims the document to the union bounding box of the ink shapes. `pipeline::render` applies it when the `crop` setting is on, after halftoning, so the pattern and screen frequency are unchanged. The GUI export dialog can request a tight, zero-margin crop for a single export. See [decisions/0006](decisions/0006-ink-bounding-box-crop.md).
+
 ## Configuration
 
 `AppConfig` holds a default preset name and a map of `SettingsPatch`. A patch

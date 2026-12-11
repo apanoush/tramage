@@ -105,7 +105,7 @@ cargo run -p halftone-gui
 cargo run -p halftone-gui -- --open photo.png
 ```
 
-Without `--open`, the GUI starts empty and the Open image and Open mesh buttons load a source. The left panel holds every setting. Every slider has a text box next to it, so values can be typed exactly. The preview is rasterized from the same geometry that will be exported and is capped at 720 px on the long side; the engine scales cell sizes to that reference, so the preview is a true downscale of the result. With an OBJ loaded, drag the preview to rotate the model. `Export SVG` writes the full-resolution result. Loading, preview rendering and export run in the background: the footer shows Loading..., Rendering... or Exporting SVG... while they work, and a parameter changed during a render supersedes the result that finishes later.
+Without `--open`, the GUI starts empty and the Open image and Open mesh buttons load a source. The left panel holds every setting. Every slider has a text box next to it, so values can be typed exactly. The preview is rasterized from the same geometry that will be exported and is capped at 720 px on the long side; the engine scales cell sizes to that reference, so the preview is a true downscale of the result. With an OBJ loaded, drag the preview to rotate the model. `Export SVG` first opens a small dialog with an optional 0-margin tight crop for that export, then writes the full-resolution result. Loading, preview rendering and export run in the background: the footer shows Loading..., Rendering... or Exporting SVG... while they work, and a parameter changed during a render supersedes the result that finishes later.
 
 ## Configuration
 
@@ -133,6 +133,8 @@ foreground = "#1b4f9c"
 ```
 
 `cell_size` is in pixels at the 720 px reference long side. Canvases larger than that scale the cell up automatically, so a preset keeps the same number of dots across the image instead of turning into a finer pattern. See [decisions/0005](docs/decisions/0005-reference-scaled-cell-size.md).
+
+Set `crop = true` (optionally with `crop_margin = 8.0`) on a preset to trim the canvas to the ink bounding box. Canvas Width/Height describe the pre-crop canvas, and the crop happens after halftoning, so the pattern is unchanged. See [decisions/0006](docs/decisions/0006-ink-bounding-box-crop.md).
 
 Colors are hex strings (`#rrggbb` or `#rrggbbaa`, and `none` for transparent).
 
