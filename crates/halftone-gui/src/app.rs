@@ -12,8 +12,8 @@ use halftone_core::{
     AppConfig, ColorMode, DotShape, HalftoneSettings, HalftoneStyle, Rgba, SCREEN_REFERENCE,
 };
 use iced::widget::{
-    button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable, slider,
-    space, text, text_input,
+    Stack, button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable,
+    slider, space, text, text_input,
 };
 use iced::{Alignment, Background, Color, ContentFit, Element, Length, Point, Task, Theme, mouse};
 
@@ -198,8 +198,11 @@ pub enum Message {
     ImageLoaded(u64, PathBuf, Result<Arc<source::ImageSource>, String>),
     MeshLoaded(u64, PathBuf, Result<Mesh, String>),
     Export,
-    ExportChosen(Option<PathBuf>),
+    ExportChosen(Option<PathBuf>, bool),
     ExportReady(ExportOutcome),
+    ExportDialogCancel,
+    ExportDialogCropToggled(bool),
+    ExportDialogConfirm,
 
     PresetSelected(String),
     PresetNameChanged(String),
@@ -258,6 +261,8 @@ pub struct Halftone {
     load_id: u64,
     loading: bool,
     exporting: bool,
+    export_dialog_open: bool,
+    export_crop: bool,
     dragging: bool,
     last_point: Option<Point>,
 
@@ -360,6 +365,8 @@ impl Halftone {
             load_id: 0,
             loading: false,
             exporting: false,
+            export_dialog_open: false,
+            export_crop: false,
             dragging: false,
             last_point: None,
             preset_field: String::new(),
@@ -415,11 +422,21 @@ impl Halftone {
             }
             Message::Export => {
                 if self.source.is_loaded() && !self.exporting {
-                    let name = self.export_name();
-                    task = Task::perform(save_svg(name), Message::ExportChosen);
+                    self.export_dialog_open = true;
+                    self.export_crop = false;
                 }
             }
-            Message::ExportChosen(path) => {
+            Message::ExportDialogCropToggled(value) => self.export_crop = value,
+            Message::ExportDialogCancel => self.export_dialog_open = false,
+            Message::ExportDialogConfirm => {
+                self.export_dialog_open = false;
+                let name = self.export_name();
+                let crop = self.export_crop;
+                task = Task::perform(save_svg(name), move |path| {
+                    Message::ExportChosen(path, crop)
+                });
+            }
+            Message::ExportChosen(path, tight_crop) => {
                 if let Some(path) = path {
                     if !self.exporting {
                         self.exporting = true;
@@ -427,7 +444,7 @@ impl Halftone {
                         task = Task::perform(
                             export_svg(
                                 self.source.clone(),
-                                self.settings.clone(),
+                                self.export_settings(tight_crop),
                                 self.camera.clone(),
                                 path,
                             ),
@@ -691,13 +708,68 @@ impl Halftone {
         format!("{stem}.halftone.svg")
     }
 
+    /// Settings for one export.
+    ///
+    /// The export dialog's tight crop overrides the canvas crop with a zero
+    /// margin for that export only; the app settings are left untouched.
+    fn export_settings(&self, tight_crop: bool) -> HalftoneSettings {
+        let mut settings = self.settings.clone();
+        if tight_crop {
+            settings.crop = true;
+            settings.crop_margin = 0.0;
+        }
+        settings
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         let body = row![scrollable(self.sidebar()).width(340), self.canvas()].height(Length::Fill);
-
-        column![self.header(), body, self.footer()]
+        let base = column![self.header(), body, self.footer()]
             .spacing(10)
-            .padding(12)
+            .padding(12);
+        if !self.export_dialog_open {
+            return base.into();
+        }
+        let backdrop = mouse_area(
+            container(space::vertical())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(dialog_backdrop_style),
+        )
+        .on_press(Message::ExportDialogCancel);
+        let card = container(self.export_dialog())
+            .padding(20)
+            .style(dialog_card_style);
+        Stack::new()
+            .push(base)
+            .push(backdrop)
+            .push(
+                container(card)
+                    .center(Length::Fill)
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            )
             .into()
+    }
+
+    /// The modal shown before choosing an export path.
+    fn export_dialog(&self) -> Element<'_, Message> {
+        column![
+            text("Export SVG").size(20),
+            text(self.source_label.as_str()).size(13),
+            text("Crop empty space trims to the ink bounding box with no margin for this export. The canvas settings and preview are unchanged.")
+                .size(12),
+            checkbox(self.export_crop)
+                .label("Crop empty space")
+                .on_toggle(Message::ExportDialogCropToggled),
+            row![
+                button("Cancel").on_press(Message::ExportDialogCancel),
+                button("Export...").on_press(Message::ExportDialogConfirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(14)
+        .width(360)
+        .into()
     }
 
     fn header(&self) -> Element<'_, Message> {
@@ -974,6 +1046,25 @@ fn canvas_style(_theme: &Theme) -> container::Style {
             color: Color::from_rgb(0.2, 0.2, 0.24),
             width: 1.0,
             radius: 6.0_f32.into(),
+        },
+        ..container::Style::default()
+    }
+}
+
+fn dialog_backdrop_style(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.55))),
+        ..container::Style::default()
+    }
+}
+
+fn dialog_card_style(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(Color::from_rgb(0.1, 0.1, 0.13))),
+        border: iced::Border {
+            color: Color::from_rgb(0.3, 0.3, 0.36),
+            width: 1.0,
+            radius: 8.0_f32.into(),
         },
         ..container::Style::default()
     }
@@ -1515,6 +1606,53 @@ mod tests {
         let svg = std::fs::read_to_string(&path).unwrap();
         assert!(svg.contains("<svg"));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn export_dialog_opens_with_crop_off() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        let _ = app.update(Message::Export);
+        assert!(!app.export_dialog_open);
+
+        app.source = image_source(solid(0, 16));
+        let _ = app.update(Message::ExportDialogCropToggled(true));
+        let _ = app.update(Message::Export);
+        assert!(app.export_dialog_open);
+        assert!(!app.export_crop, "the tight crop resets for each dialog");
+
+        let _ = app.update(Message::ExportDialogCropToggled(true));
+        assert!(app.export_crop);
+        let _ = app.update(Message::ExportDialogCancel);
+        assert!(!app.export_dialog_open);
+    }
+
+    #[test]
+    fn export_dialog_confirm_keeps_canvas_settings() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(0, 16));
+        let _ = app.update(Message::Export);
+        let _ = app.update(Message::ExportDialogCropToggled(true));
+        // The returned save task is not run, so no native dialog appears.
+        let _ = app.update(Message::ExportDialogConfirm);
+        assert!(!app.export_dialog_open);
+        assert!(!app.settings.crop);
+        assert_eq!(app.settings.crop_margin, 0.0);
+    }
+
+    #[test]
+    fn tight_export_crop_overrides_the_margin() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.settings.crop = false;
+        app.settings.crop_margin = 7.0;
+        let normal = app.export_settings(false);
+        assert!(!normal.crop);
+        assert_eq!(normal.crop_margin, 7.0);
+        let tight = app.export_settings(true);
+        assert!(tight.crop);
+        assert_eq!(tight.crop_margin, 0.0);
+        // The app settings are untouched.
+        assert!(!app.settings.crop);
+        assert_eq!(app.settings.crop_margin, 7.0);
     }
 
     #[test]
