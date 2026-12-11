@@ -29,12 +29,13 @@ const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
 /// Families offered in the UI. `Glyph` joins when that family ships.
 const FAMILIES: [Family; 2] = [Family::Dots, Family::Palette];
-const PALETTES: [PaletteName; 5] = [
+const PALETTES: [PaletteName; 6] = [
     PaletteName::Ink,
     PaletteName::Mono,
     PaletteName::GameBoy,
     PaletteName::Cga,
     PaletteName::Pico8,
+    PaletteName::Auto,
 ];
 const COLOR_MODES: [ColorMode; 2] = [ColorMode::Mono, ColorMode::Cmyk];
 const BAYER_SIZES: [u8; 2] = [4, 8];

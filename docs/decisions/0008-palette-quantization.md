@@ -41,7 +41,8 @@ not express a per-cell color. The 3D and image paths already converge on a
   marks. Faster for pixel art, but it bypasses `SvgDoc` and gives up vector
   output. Rejected; raster export already covers the raster use case.
 - **Derive palettes with median cut or k-means.** Useful, but a separate
-  concern from fixed palettes. Deferred to a later pass.
+  concern from fixed palettes. Median cut and two more kernels landed in
+  [0009](0009-derived-palettes-and-kernels.md).
 
 ## Consequences
 

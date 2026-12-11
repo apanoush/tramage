@@ -48,7 +48,12 @@ impl Family {
                 PatternStyle::Lines,
                 PatternStyle::Crosshatch,
             ],
-            Self::Palette => &[PatternStyle::Ordered, PatternStyle::FloydSteinberg],
+            Self::Palette => &[
+                PatternStyle::Ordered,
+                PatternStyle::FloydSteinberg,
+                PatternStyle::Riemersma,
+                PatternStyle::Atkinson,
+            ],
             Self::Glyph => &[],
         }
     }
@@ -113,11 +118,15 @@ pub enum PatternStyle {
     /// Floyd-Steinberg error diffusion on a cell grid.
     #[serde(alias = "diffusion", alias = "floydsteinberg")]
     FloydSteinberg,
+    /// Riemersma error diffusion along a Hilbert curve.
+    Riemersma,
+    /// Atkinson error diffusion, diffusing 6/8 of the error.
+    Atkinson,
 }
 
 impl PatternStyle {
     /// Every style, in display order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Circle,
         Self::Square,
         Self::Diamond,
@@ -127,12 +136,16 @@ impl PatternStyle {
         Self::Crosshatch,
         Self::Ordered,
         Self::FloydSteinberg,
+        Self::Riemersma,
+        Self::Atkinson,
     ];
 
     /// The family this style belongs to.
     pub fn family(self) -> Family {
         match self {
-            Self::Ordered | Self::FloydSteinberg => Family::Palette,
+            Self::Ordered | Self::FloydSteinberg | Self::Riemersma | Self::Atkinson => {
+                Family::Palette
+            }
             _ => Family::Dots,
         }
     }
@@ -175,6 +188,8 @@ impl FromStr for PatternStyle {
             "crosshatch" => Ok(Self::Crosshatch),
             "ordered" | "bayer" => Ok(Self::Ordered),
             "floyd-steinberg" | "floydsteinberg" | "diffusion" => Ok(Self::FloydSteinberg),
+            "riemersma" => Ok(Self::Riemersma),
+            "atkinson" => Ok(Self::Atkinson),
             other => Err(format!("unknown style '{other}'")),
         }
     }
@@ -192,6 +207,8 @@ impl fmt::Display for PatternStyle {
             Self::Crosshatch => "crosshatch",
             Self::Ordered => "ordered",
             Self::FloydSteinberg => "floyd-steinberg",
+            Self::Riemersma => "riemersma",
+            Self::Atkinson => "atkinson",
         })
     }
 }
@@ -562,6 +579,8 @@ mod tests {
         }
         assert_eq!(PatternStyle::Ordered.family(), Family::Palette);
         assert_eq!(PatternStyle::FloydSteinberg.family(), Family::Palette);
+        assert_eq!(PatternStyle::Riemersma.family(), Family::Palette);
+        assert_eq!(PatternStyle::Atkinson.family(), Family::Palette);
     }
 
     #[test]

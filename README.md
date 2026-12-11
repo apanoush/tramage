@@ -14,9 +14,10 @@ without pixelation and can be edited, printed or plotted.
   The GUI lets you rotate the model with the mouse.
 - **Pattern families**: *Dots* covers amplitude-modulated dots on a rotatable
   screen (circle, square, diamond, ellipse, cross), parallel lines and
-  crosshatch. *Palette* covers ordered (Bayer) and Floyd-Steinberg error
-  diffusion on a cell grid, either with the mono/CMYK inks or quantized to a
-  fixed palette (Game Boy, CGA, PICO-8, black and white).
+  crosshatch. *Palette* covers ordered (Bayer), Floyd-Steinberg, Riemersma and
+  Atkinson dithering on a cell grid, with the mono/CMYK inks or quantized to a
+  fixed palette (Game Boy, CGA, PICO-8, black and white) or one derived from
+  the image.
 - **Color**: single-ink mono, four-layer CMYK at the classic screen angles
   (cyan 15, magenta 75, yellow 0, black 45 degrees), or a fixed output palette.
 - **Tone controls**: brightness, contrast, gamma and inversion.

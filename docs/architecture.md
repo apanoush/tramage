@@ -72,13 +72,17 @@ threshold matrices and error propagation are defined in raster order.
 ## Palette quantization
 
 The Palette family replaces the ink model with a fixed color set. `palette`
-selects the set (`ink`, `mono`, `game-boy`, `cga`, `pico8`); `halftone::quantize`
-averages each block's tone-adjusted RGB and picks the nearest palette color in
-sRGB. `cell_size` is the pixel-block size, so `cell = 1` quantizes individual
-pixels. The ordered kernel offsets each block by a Bayer threshold scaled to the
-palette size before the lookup; the Floyd-Steinberg kernel diffuses the RGB
-error to later blocks. `ink` keeps the older coverage-based behavior for the same
-styles. See [decisions/0008](decisions/0008-palette-quantization.md).
+selects the set (`ink`, `mono`, `game-boy`, `cga`, `pico8`, `auto`);
+`halftone::quantize` averages each block's tone-adjusted RGB and picks the
+nearest palette color in sRGB. `auto` derives 16 colors from the image with
+median cut. `cell_size` is the pixel-block size, so `cell = 1` quantizes
+individual pixels. The ordered kernel offsets each block by a Bayer threshold
+scaled to the palette size before the lookup; Floyd-Steinberg, Riemersma and
+Atkinson diffuse the RGB error to later blocks (raster order, a Hilbert curve,
+and Atkinson's six neighbours respectively). `ink` keeps the older
+coverage-based behavior for the same styles. See
+[decisions/0008](decisions/0008-palette-quantization.md) and
+[decisions/0009](decisions/0009-derived-palettes-and-kernels.md).
 
 ## 3D rendering
 

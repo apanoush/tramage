@@ -6,6 +6,7 @@
 pub mod diffusion;
 pub mod dots;
 pub mod grid;
+pub mod hilbert;
 pub mod lines;
 pub mod ordered;
 pub mod quantize;
@@ -36,6 +37,8 @@ pub fn render(style: PatternStyle, map: &CoverageMap, opts: PatternOptions) -> V
         }
         PatternStyle::Ordered => ordered::render(map, opts.cell, opts.bayer_size),
         PatternStyle::FloydSteinberg => diffusion::render(map, opts.cell),
+        PatternStyle::Riemersma => diffusion::render_riemersma(map, opts.cell),
+        PatternStyle::Atkinson => diffusion::render_atkinson(map, opts.cell),
         dot => {
             let shape = dot.dot_shape().expect("family match yields a dot style");
             dots::render(map, opts.cell, opts.angle, shape, opts.max_scale)

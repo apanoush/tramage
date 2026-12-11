@@ -4,6 +4,8 @@
 //! is the pixel-block size: `cell = 1` quantizes individual pixels, larger
 //! cells produce a coarser pixel-art look.
 
+use std::collections::VecDeque;
+
 use crate::palette::{PaletteName, Quantizer};
 use crate::raster::Raster;
 use crate::settings::PatternStyle;
@@ -11,7 +13,14 @@ use crate::shape::{Geometry, Mark};
 use crate::tone::Tone;
 
 use super::PatternOptions;
+use super::hilbert;
 use super::ordered::bayer_threshold;
+
+/// Number of colors in an auto-derived palette.
+const AUTO_COLORS: usize = 16;
+
+/// Number of errors Riemersma keeps in its queue.
+const RIEMERSMA_QUEUE: usize = 16;
 
 /// A palette render.
 pub fn render(
@@ -21,13 +30,20 @@ pub fn render(
     opts: PatternOptions,
     palette: PaletteName,
 ) -> Vec<Mark> {
-    let Some(quantizer) = Quantizer::new(palette) else {
-        return Vec::new();
-    };
     let mut grid = ColorGrid::new(raster, tone, opts.cell);
+    let quantizer = if palette == PaletteName::Auto {
+        Quantizer::from_colors(grid.values(), AUTO_COLORS)
+    } else {
+        match Quantizer::new(palette) {
+            Some(quantizer) => quantizer,
+            None => return Vec::new(),
+        }
+    };
     match style {
         PatternStyle::Ordered => ordered(&mut grid, &quantizer, opts.bayer_size),
         PatternStyle::FloydSteinberg => floyd_steinberg(&mut grid, &quantizer),
+        PatternStyle::Riemersma => riemersma(&grid, &quantizer),
+        PatternStyle::Atkinson => atkinson(&mut grid, &quantizer),
         _ => Vec::new(),
     }
 }
@@ -81,6 +97,10 @@ impl ColorGrid {
 
     fn get(&self, i: u32, j: u32) -> [f32; 3] {
         self.values[(j * self.cols + i) as usize]
+    }
+
+    fn values(&self) -> &[[f32; 3]] {
+        &self.values
     }
 
     fn add(&mut self, i: u32, j: u32, delta: [f32; 3]) {
@@ -163,6 +183,79 @@ fn floyd_steinberg(grid: &mut ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
     out
 }
 
+fn riemersma(grid: &ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
+    let mut out = Vec::with_capacity(grid.cols as usize * grid.rows as usize);
+    let mut errors: VecDeque<[f32; 3]> = VecDeque::with_capacity(RIEMERSMA_QUEUE);
+
+    hilbert::visit(grid.cols, grid.rows, |i, j| {
+        let correction = queue_correction(&errors);
+        let source = grid.get(i, j);
+        let target = [
+            (source[0] + correction[0]).clamp(0.0, 1.0),
+            (source[1] + correction[1]).clamp(0.0, 1.0),
+            (source[2] + correction[2]).clamp(0.0, 1.0),
+        ];
+        let index = quantizer.nearest(target);
+        let chosen = quantizer.unit(index);
+        let error = [
+            target[0] - chosen[0],
+            target[1] - chosen[1],
+            target[2] - chosen[2],
+        ];
+        out.push(Mark {
+            geometry: grid.rect(i, j),
+            color: quantizer.color(index),
+        });
+        errors.push_front(error);
+        if errors.len() > RIEMERSMA_QUEUE {
+            errors.pop_back();
+        }
+    });
+    out
+}
+
+fn queue_correction(errors: &VecDeque<[f32; 3]>) -> [f32; 3] {
+    let mut sum = [0.0f32; 3];
+    for (index, error) in errors.iter().enumerate() {
+        let weight = 0.5f32.powi(index as i32 + 1);
+        for channel in 0..3 {
+            sum[channel] += error[channel] * weight;
+        }
+    }
+    sum
+}
+
+fn atkinson(grid: &mut ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
+    let cols = grid.cols as i32;
+    let rows = grid.rows as i32;
+    let mut out = Vec::with_capacity(grid.cols as usize * grid.rows as usize);
+
+    for j in 0..rows {
+        for i in 0..cols {
+            let source = grid.get(i as u32, j as u32).map(|v| v.clamp(0.0, 1.0));
+            let index = quantizer.nearest(source);
+            let chosen = quantizer.unit(index);
+            let share = [
+                (source[0] - chosen[0]) / 8.0,
+                (source[1] - chosen[1]) / 8.0,
+                (source[2] - chosen[2]) / 8.0,
+            ];
+            out.push(Mark {
+                geometry: grid.rect(i as u32, j as u32),
+                color: quantizer.color(index),
+            });
+            for (di, dj) in [(1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (0, 2)] {
+                let ni = i + di;
+                let nj = j + dj;
+                if ni >= 0 && ni < cols && nj < rows {
+                    grid.add(ni as u32, nj as u32, share);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn diffuse(grid: &mut ColorGrid, i: i32, j: i32, di: i32, dj: i32, weight: f32, error: [f32; 3]) {
     let ni = i + di;
     let nj = j + dj;
@@ -239,7 +332,12 @@ mod tests {
 
     #[test]
     fn mid_gray_dithers_between_black_and_white() {
-        for style in [PatternStyle::Ordered, PatternStyle::FloydSteinberg] {
+        for style in [
+            PatternStyle::Ordered,
+            PatternStyle::FloydSteinberg,
+            PatternStyle::Riemersma,
+            PatternStyle::Atkinson,
+        ] {
             let marks = render(
                 style,
                 &solid(128, 16),
@@ -308,5 +406,32 @@ mod tests {
             PaletteName::Mono,
         );
         assert!(marks.iter().all(|mark| mark.color == Rgba::WHITE));
+    }
+
+    #[test]
+    fn auto_palette_is_derived_and_deterministic() {
+        let options = options(2.0);
+        let first = render(
+            PatternStyle::Ordered,
+            &solid(100, 16),
+            &Tone::identity(),
+            options,
+            PaletteName::Auto,
+        );
+        let second = render(
+            PatternStyle::Ordered,
+            &solid(100, 16),
+            &Tone::identity(),
+            options,
+            PaletteName::Auto,
+        );
+        assert!(!first.is_empty());
+        assert_eq!(first, second);
+        // A gray source derives gray colors only.
+        assert!(
+            first
+                .iter()
+                .all(|mark| mark.color.r == mark.color.g && mark.color.g == mark.color.b)
+        );
     }
 }

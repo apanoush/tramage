@@ -290,6 +290,8 @@ enum StyleArg {
     Ordered,
     #[value(alias = "diffusion")]
     FloydSteinberg,
+    Riemersma,
+    Atkinson,
 }
 
 impl From<StyleArg> for PatternStyle {
@@ -304,6 +306,8 @@ impl From<StyleArg> for PatternStyle {
             StyleArg::Crosshatch => Self::Crosshatch,
             StyleArg::Ordered => Self::Ordered,
             StyleArg::FloydSteinberg => Self::FloydSteinberg,
+            StyleArg::Riemersma => Self::Riemersma,
+            StyleArg::Atkinson => Self::Atkinson,
         }
     }
 }
@@ -316,6 +320,7 @@ enum PaletteArg {
     GameBoy,
     Cga,
     Pico8,
+    Auto,
 }
 
 impl From<PaletteArg> for PaletteName {
@@ -326,6 +331,7 @@ impl From<PaletteArg> for PaletteName {
             PaletteArg::GameBoy => Self::GameBoy,
             PaletteArg::Cga => Self::Cga,
             PaletteArg::Pico8 => Self::Pico8,
+            PaletteArg::Auto => Self::Auto,
         }
     }
 }
