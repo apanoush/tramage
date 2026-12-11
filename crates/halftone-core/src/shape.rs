@@ -115,6 +115,32 @@ impl Layer {
     }
 }
 
+/// A single filled primitive together with the color of its ink.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub geometry: Geometry,
+    pub color: Rgba,
+}
+
+/// Group marks into one layer per color, in first-seen order.
+///
+/// Palette patterns pick a color per cell, so a render can contain several
+/// inks at once. The SVG writer paints one group per layer, which keeps the
+/// output compact: shapes inherit the group's fill.
+pub fn layers_from_marks(marks: Vec<Mark>) -> Vec<Layer> {
+    let mut layers: Vec<Layer> = Vec::new();
+    for mark in marks {
+        match layers.iter_mut().find(|layer| layer.color == mark.color) {
+            Some(layer) => layer.shapes.push(mark.geometry),
+            None => {
+                let name = format!("ink-{}", mark.color.to_rgb_hex().trim_start_matches('#'));
+                layers.push(Layer::new(name, mark.color, vec![mark.geometry]));
+            }
+        }
+    }
+    layers
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +214,40 @@ mod tests {
             polygon.translated(2.0, 3.0),
             Geometry::Polygon(vec![[3.0, 5.0], [5.0, 7.0]])
         );
+    }
+
+    #[test]
+    fn marks_group_into_one_layer_per_color() {
+        let black = Geometry::Circle {
+            cx: 0.0,
+            cy: 0.0,
+            r: 1.0,
+        };
+        let white = Geometry::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        };
+        let layers = layers_from_marks(vec![
+            Mark {
+                geometry: black.clone(),
+                color: Rgba::BLACK,
+            },
+            Mark {
+                geometry: white.clone(),
+                color: Rgba::WHITE,
+            },
+            Mark {
+                geometry: black,
+                color: Rgba::BLACK,
+            },
+        ]);
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].color, Rgba::BLACK);
+        assert_eq!(layers[0].shapes.len(), 2);
+        assert_eq!(layers[0].name, "ink-000000");
+        assert_eq!(layers[1].color, Rgba::WHITE);
+        assert_eq!(layers[1].shapes.len(), 1);
     }
 }

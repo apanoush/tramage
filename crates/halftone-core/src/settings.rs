@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::Rgba;
 use crate::error::{Error, Result};
+use crate::palette::PaletteName;
 
 /// Long side of the reference canvas for [`HalftoneSettings::cell_size`], in
 /// pixels.
@@ -272,6 +273,9 @@ impl fmt::Display for ColorMode {
 #[serde(default)]
 pub struct HalftoneSettings {
     pub style: PatternStyle,
+    /// Fixed output palette for the Palette family. [`PaletteName::Ink`] uses
+    /// the mono or CMYK ink layers instead.
+    pub palette: PaletteName,
     /// Halftone cell size in pixels at the reference canvas long side
     /// ([`SCREEN_REFERENCE`]).
     ///
@@ -309,6 +313,7 @@ impl Default for HalftoneSettings {
     fn default() -> Self {
         Self {
             style: PatternStyle::Circle,
+            palette: PaletteName::Ink,
             cell_size: 6.0,
             angle: 45.0,
             invert: false,
@@ -367,6 +372,7 @@ impl HalftoneSettings {
     pub fn to_patch(&self) -> SettingsPatch {
         SettingsPatch {
             style: Some(self.style),
+            palette: (self.palette != PaletteName::Ink).then_some(self.palette),
             cell_size: Some(self.cell_size),
             dot_shape: None,
             angle: Some(self.angle),
@@ -395,6 +401,8 @@ impl HalftoneSettings {
 pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<PatternStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<PaletteName>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cell_size: Option<f32>,
     /// Deprecated alias for the shape styles. Kept so old presets that set
@@ -437,6 +445,9 @@ impl SettingsPatch {
         let mut out = base.clone();
         if let Some(v) = self.style {
             out.style = v;
+        }
+        if let Some(v) = self.palette {
+            out.palette = v;
         }
         if let Some(v) = self.cell_size {
             out.cell_size = v;
@@ -592,6 +603,19 @@ mod tests {
         .unwrap();
         let settings = patch.apply(&HalftoneSettings::default());
         assert_eq!(settings.style, PatternStyle::Lines);
+    }
+
+    #[test]
+    fn palette_defaults_to_ink_and_round_trips() {
+        let base = HalftoneSettings::default();
+        assert_eq!(base.palette, PaletteName::Ink);
+        let patch = SettingsPatch {
+            palette: Some(PaletteName::GameBoy),
+            ..Default::default()
+        };
+        let out = patch.apply(&base);
+        assert_eq!(out.palette, PaletteName::GameBoy);
+        assert_eq!(out.to_patch().apply(&base).palette, PaletteName::GameBoy);
     }
 
     #[test]

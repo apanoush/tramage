@@ -9,7 +9,8 @@ use halftone_core::mesh::Mesh;
 use halftone_core::pipeline::{self, Job};
 use halftone_core::render3d::Camera;
 use halftone_core::{
-    AppConfig, ColorMode, Family, HalftoneSettings, PatternStyle, Rgba, SCREEN_REFERENCE,
+    AppConfig, ColorMode, Family, HalftoneSettings, PaletteName, PatternStyle, Rgba,
+    SCREEN_REFERENCE,
 };
 use iced::widget::{
     Stack, button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable,
@@ -28,6 +29,13 @@ const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
 /// Families offered in the UI. `Glyph` joins when that family ships.
 const FAMILIES: [Family; 2] = [Family::Dots, Family::Palette];
+const PALETTES: [PaletteName; 5] = [
+    PaletteName::Ink,
+    PaletteName::Mono,
+    PaletteName::GameBoy,
+    PaletteName::Cga,
+    PaletteName::Pico8,
+];
 const COLOR_MODES: [ColorMode; 2] = [ColorMode::Mono, ColorMode::Cmyk];
 const BAYER_SIZES: [u8; 2] = [4, 8];
 
@@ -197,6 +205,7 @@ pub enum Message {
     SavePreset,
 
     FamilySelected(Family),
+    PaletteSelected(PaletteName),
     StyleSelected(PatternStyle),
     ColorModeSelected(ColorMode),
     BayerSizeSelected(u8),
@@ -467,6 +476,7 @@ impl Halftone {
             Message::SavePreset => self.save_preset(),
 
             Message::FamilySelected(value) => self.edit(|s| s.style = value.default_style()),
+            Message::PaletteSelected(value) => self.edit(|s| s.palette = value),
             Message::StyleSelected(value) => self.edit(|s| s.style = value),
             Message::ColorModeSelected(value) => self.edit(|s| s.color_mode = value),
             Message::BayerSizeSelected(value) => self.edit(|s| s.bayer_size = value),
@@ -854,20 +864,34 @@ impl Halftone {
                 )
                 .width(Length::Fill)
             ),
-            labeled(
+        ]
+        .spacing(8);
+        if self.settings.style.family() == Family::Palette {
+            pattern = pattern.push(labeled(
+                "Palette",
+                pick_list(
+                    &PALETTES[..],
+                    Some(self.settings.palette),
+                    Message::PaletteSelected,
+                )
+                .width(Length::Fill),
+            ));
+        }
+        if self.settings.palette == PaletteName::Ink {
+            pattern = pattern.push(labeled(
                 "Color mode",
                 pick_list(
                     &COLOR_MODES[..],
                     Some(self.settings.color_mode),
-                    Message::ColorModeSelected
+                    Message::ColorModeSelected,
                 )
-                .width(Length::Fill)
-            ),
-            self.param_row(Param::CellSize),
-            self.param_row(Param::Angle),
-            self.param_row(Param::MaxDotScale),
-        ]
-        .spacing(8);
+                .width(Length::Fill),
+            ));
+        }
+        pattern = pattern
+            .push(self.param_row(Param::CellSize))
+            .push(self.param_row(Param::Angle))
+            .push(self.param_row(Param::MaxDotScale));
         if self.settings.style == PatternStyle::Ordered {
             pattern = pattern.push(labeled(
                 "Matrix",
@@ -1281,6 +1305,14 @@ mod tests {
         assert_eq!(app.settings.style, PatternStyle::Lines);
         render_now(&mut app);
         assert!(app.preview.is_some());
+    }
+
+    #[test]
+    fn selecting_a_palette_updates_settings() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.source = image_source(solid(120, 32));
+        let _ = app.update(Message::PaletteSelected(PaletteName::GameBoy));
+        assert_eq!(app.settings.palette, PaletteName::GameBoy);
     }
 
     #[test]

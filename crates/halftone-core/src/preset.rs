@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::palette::PaletteName;
 use crate::settings::{ColorMode, HalftoneSettings, PatternStyle, SettingsPatch};
 
 /// Application configuration: a default preset plus a registry of patches.
@@ -133,6 +134,16 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
         "grain".into(),
         SettingsPatch {
             style: Some(PatternStyle::FloydSteinberg),
+            cell_size: Some(4.0),
+            ..patch()
+        },
+    );
+
+    map.insert(
+        "gameboy".into(),
+        SettingsPatch {
+            style: Some(PatternStyle::Ordered),
+            palette: Some(PaletteName::GameBoy),
             cell_size: Some(4.0),
             ..patch()
         },

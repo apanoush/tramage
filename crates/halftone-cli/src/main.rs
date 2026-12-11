@@ -6,9 +6,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use halftone_core::config;
+use halftone_core::export::{self, Format};
 use halftone_core::pipeline::{self, Job, RenderResult};
 use halftone_core::render3d::Camera;
-use halftone_core::{AppConfig, ColorMode, DotShape, HalftoneSettings, PatternStyle, Rgba};
+use halftone_core::{
+    AppConfig, ColorMode, DotShape, HalftoneSettings, PaletteName, PatternStyle, Rgba,
+};
 
 #[derive(Parser)]
 #[command(
@@ -51,7 +54,7 @@ struct MeshArgs {
 
 #[derive(Args)]
 struct CommonArgs {
-    /// Output SVG path. Defaults to `<input>.halftone.svg`.
+    /// Output path. `.svg` (default), `.png` or `.jpg` selects the format.
     #[arg(short, long)]
     output: Option<PathBuf>,
     /// Preset name. Defaults to the config's `default_preset`.
@@ -79,6 +82,9 @@ struct SettingsOverrides {
     /// `diffusion` are accepted as aliases for `circle` and `floyd-steinberg`.
     #[arg(long, value_enum)]
     style: Option<StyleArg>,
+    /// Fixed output palette for palette styles.
+    #[arg(long, value_enum)]
+    palette: Option<PaletteArg>,
     /// Cell size in reference pixels (720 px canvas long side).
     #[arg(long)]
     cell_size: Option<f32>,
@@ -133,6 +139,9 @@ impl SettingsOverrides {
     fn apply(&self, settings: &mut HalftoneSettings) {
         if let Some(v) = self.style {
             settings.style = v.into();
+        }
+        if let Some(v) = self.palette {
+            settings.palette = v.into();
         }
         if let Some(v) = self.cell_size {
             settings.cell_size = v;
@@ -300,6 +309,28 @@ impl From<StyleArg> for PatternStyle {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
+enum PaletteArg {
+    Ink,
+    Mono,
+    #[value(alias = "gameboy")]
+    GameBoy,
+    Cga,
+    Pico8,
+}
+
+impl From<PaletteArg> for PaletteName {
+    fn from(value: PaletteArg) -> Self {
+        match value {
+            PaletteArg::Ink => Self::Ink,
+            PaletteArg::Mono => Self::Mono,
+            PaletteArg::GameBoy => Self::GameBoy,
+            PaletteArg::Cga => Self::Cga,
+            PaletteArg::Pico8 => Self::Pico8,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum ShapeArg {
     Circle,
     Square,
@@ -346,17 +377,17 @@ fn main() -> Result<()> {
 
 fn run_image(args: ImageArgs) -> Result<()> {
     let settings = resolve_settings(&args.common)?;
-    let job = Job::image(&args.input, settings);
+    let job = Job::image(&args.input, settings.clone());
     let result = pipeline::render(&job).context("rendering failed")?;
-    finish(&args.input, &args.common, &result)
+    finish(&args.input, &args.common, &settings, &result)
 }
 
 fn run_mesh(args: MeshArgs) -> Result<()> {
     let settings = resolve_settings(&args.common)?;
-    let mut job = Job::mesh(&args.input, settings);
+    let mut job = Job::mesh(&args.input, settings.clone());
     args.camera.apply(&mut job.camera)?;
     let result = pipeline::render(&job).context("rendering failed")?;
-    finish(&args.input, &args.common, &result)
+    finish(&args.input, &args.common, &settings, &result)
 }
 
 fn run_preset(args: PresetArgs) -> Result<()> {
@@ -439,7 +470,35 @@ fn resolve_settings(common: &CommonArgs) -> Result<HalftoneSettings> {
     Ok(settings)
 }
 
-fn finish(input: &Path, common: &CommonArgs, result: &RenderResult) -> Result<()> {
+/// Output encoding, selected by the output path extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutputFormat {
+    Svg,
+    Png,
+    Jpeg,
+}
+
+impl OutputFormat {
+    fn from_path(path: &Path) -> Self {
+        match path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("png") => Self::Png,
+            Some("jpg" | "jpeg") => Self::Jpeg,
+            _ => Self::Svg,
+        }
+    }
+}
+
+fn finish(
+    input: &Path,
+    common: &CommonArgs,
+    settings: &HalftoneSettings,
+    result: &RenderResult,
+) -> Result<()> {
     if common.dry_run {
         println!(
             "{}x{}, {} shapes (dry run)",
@@ -452,8 +511,26 @@ fn finish(input: &Path, common: &CommonArgs, result: &RenderResult) -> Result<()
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    fs::write(&output, &result.svg)
-        .with_context(|| format!("failed to write {}", output.display()))?;
+    match OutputFormat::from_path(&output) {
+        OutputFormat::Svg => fs::write(&output, &result.svg)
+            .with_context(|| format!("failed to write {}", output.display()))?,
+        format => {
+            let format = match format {
+                OutputFormat::Png => Format::Png,
+                _ => Format::Jpeg,
+            };
+            let bytes = export::render(
+                &result.svg,
+                result.width,
+                result.height,
+                format,
+                settings.background,
+            )
+            .with_context(|| format!("failed to rasterize {}", output.display()))?;
+            fs::write(&output, bytes)
+                .with_context(|| format!("failed to write {}", output.display()))?;
+        }
+    }
     println!(
         "wrote {} ({}x{}, {} shapes)",
         output.display(),

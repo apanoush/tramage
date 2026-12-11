@@ -13,6 +13,7 @@ pub mod error;
 pub mod halftone;
 pub mod image_source;
 pub mod mesh;
+pub mod palette;
 pub mod preset;
 pub mod raster;
 pub mod render3d;
@@ -21,10 +22,14 @@ pub mod shape;
 pub mod svg;
 pub mod tone;
 
+#[cfg(feature = "raster")]
+pub mod export;
+
 pub mod pipeline;
 
 pub use color::Rgba;
 pub use error::{Error, Result};
+pub use palette::PaletteName;
 pub use preset::AppConfig;
 pub use settings::{
     ColorMode, DotShape, Family, HalftoneSettings, PatternStyle, SCREEN_REFERENCE, SettingsPatch,

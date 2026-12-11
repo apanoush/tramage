@@ -6,11 +6,17 @@ rust-version.workspace = true
 license.workspace = true
 description = "Halftone conversion engine: images and 3D meshes to vector SVG"
 
+[features]
+# PNG/JPEG export. Pulls in resvg; library users that only need SVG can leave
+# it off.
+raster = ["dep:resvg"]
+
 [dependencies]
 directories.workspace = true
 glam.workspace = true
 image.workspace = true
 rayon.workspace = true
+resvg = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 tobj.workspace = true

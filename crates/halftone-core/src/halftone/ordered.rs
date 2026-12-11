@@ -23,20 +23,23 @@ const BAYER8: [[u8; 8]; 8] = [
     [63, 31, 55, 23, 61, 29, 53, 21],
 ];
 
+/// Threshold in `0..1` for block `(i, j)` from the requested Bayer matrix.
+pub(crate) fn bayer_threshold(i: u32, j: u32, matrix_size: u8) -> f32 {
+    if matrix_size != 4 {
+        (BAYER8[(j % 8) as usize][(i % 8) as usize] as f32 + 0.5) / 64.0
+    } else {
+        (BAYER4[(j % 4) as usize][(i % 4) as usize] as f32 + 0.5) / 16.0
+    }
+}
+
 /// Render the ordered dither.
 pub fn render(map: &CoverageMap, cell: f32, matrix_size: u8) -> Vec<Geometry> {
     let grid = BlockGrid::new(map, cell);
-    let use_eight = matrix_size != 4;
     let mut out = Vec::new();
 
     for j in 0..grid.rows {
         for i in 0..grid.cols {
-            let threshold = if use_eight {
-                (BAYER8[(j % 8) as usize][(i % 8) as usize] as f32 + 0.5) / 64.0
-            } else {
-                (BAYER4[(j % 4) as usize][(i % 4) as usize] as f32 + 0.5) / 16.0
-            };
-            if grid.get(i, j) > threshold {
+            if grid.get(i, j) > bayer_threshold(i, j, matrix_size) {
                 let block = grid.block(i, j);
                 if block.w > 0.0 && block.h > 0.0 {
                     out.push(Geometry::Rect {

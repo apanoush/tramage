@@ -1507,6 +1507,7 @@ dependencies = [
  "glam 0.34.1",
  "image",
  "rayon",
+ "resvg",
  "serde",
  "thiserror 2.0.21",
  "tobj",

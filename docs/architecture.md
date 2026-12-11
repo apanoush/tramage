@@ -6,30 +6,44 @@
 Source (image file | OBJ mesh | in-memory raster)
    |
    v
-Raster (RGBA8)                       image_source / render3d
+Raster (RGBA8) + Tone                      image_source / render3d / tone
+   |
+   +--> CoverageMap (0 = paper, 1 = full ink)   coverage (mono or CMYK)
+   |       |
+   |       v
+   |    Vec<Geometry> per ink layer            halftone (Dots, ink dither)
+   |
+   +--> ColorGrid (tone-adjusted RGB blocks)    halftone::quantize
+           |
+           v
+        Vec<Mark> -> Layer per color            Palette family
    |
    v
-CoverageMap (0 = paper, 1 = full ink)   coverage (mono or CMYK)
+SvgDoc -> SVG string                        svg
    |
    v
-Vec<Geometry> per ink layer             halftone
-   |
-   v
-SvgDoc -> SVG string                     svg
+PNG / JPEG                                  export (raster feature)
 ```
 
 The pipeline is data oriented: each stage is a plain data structure, and each
 transform is a function over it. `pipeline::render` wires the stages together
-and is the single entry point shared by the CLI and the GUI.
+and is the single entry point shared by the CLI and the GUI. The tone-adjusted
+raster is the shared input; each family reduces it differently.
 
 ## Why coverage maps
 
-Every pattern algorithm consumes a `CoverageMap`, a single channel where `0`
-means no ink and `1` means full ink. Color handling therefore lives entirely in
-one place (`CoverageMap::mono` and `CoverageMap::cmyk`), and the dot, line,
-dither and diffusion generators never need to know about color. Mono reduces to
+The Dots family (including ordered and error-diffusion dithering with the
+mono/CMYK inks) consumes a `CoverageMap`, a single channel where `0` means no
+ink and `1` means full ink. Color handling therefore lives in one place
+(`CoverageMap::mono` and `CoverageMap::cmyk`), and the dot, line, dither and
+diffusion generators never need to know about color. Mono reduces to
 `1 - luminance`; CMYK separates the tone-adjusted RGB into four ink amounts at
 classic screen angles.
+
+The Palette family instead quantizes each cell's tone-adjusted RGB to a fixed
+palette. It produces `Mark`s with the chosen color and groups them into one
+`Layer` per color, so the SVG writer still paints one group per ink. See
+[decisions/0008](decisions/0008-palette-quantization.md).
 
 ## Pattern taxonomy
 
@@ -55,6 +69,17 @@ Dot and line patterns are laid out on a lattice rotated by the screen angle.
 Ordered and diffusion patterns work on an axis-aligned `BlockGrid` because their
 threshold matrices and error propagation are defined in raster order.
 
+## Palette quantization
+
+The Palette family replaces the ink model with a fixed color set. `palette`
+selects the set (`ink`, `mono`, `game-boy`, `cga`, `pico8`); `halftone::quantize`
+averages each block's tone-adjusted RGB and picks the nearest palette color in
+sRGB. `cell_size` is the pixel-block size, so `cell = 1` quantizes individual
+pixels. The ordered kernel offsets each block by a Bayer threshold scaled to the
+palette size before the lookup; the Floyd-Steinberg kernel diffuses the RGB
+error to later blocks. `ink` keeps the older coverage-based behavior for the same
+styles. See [decisions/0008](decisions/0008-palette-quantization.md).
+
 ## 3D rendering
 
 `render3d::rasterize` normalizes the mesh into a unit bounding sphere, applies
@@ -72,6 +97,8 @@ circles are emitted as rotated polygons. See
 [decisions/0002](decisions/0002-hand-written-svg-writer.md).
 
 `SvgDoc::cropped(margin)` trims the document to the union bounding box of the ink shapes. `pipeline::render` applies it when the `crop` setting is on, after halftoning, so the pattern and screen frequency are unchanged. The GUI export dialog can request a tight, zero-margin crop for a single export. See [decisions/0006](decisions/0006-ink-bounding-box-crop.md).
+
+`export` rasterizes the same SVG string with resvg and encodes PNG or JPEG. It is behind the `raster` feature so library users that only need SVG do not pull in resvg. The CLI selects the format from the output extension; JPEG is composited over the background because it has no alpha channel.
 
 ## Configuration
 

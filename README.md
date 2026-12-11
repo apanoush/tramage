@@ -15,12 +15,14 @@ without pixelation and can be edited, printed or plotted.
 - **Pattern families**: *Dots* covers amplitude-modulated dots on a rotatable
   screen (circle, square, diamond, ellipse, cross), parallel lines and
   crosshatch. *Palette* covers ordered (Bayer) and Floyd-Steinberg error
-  diffusion on a cell grid.
-- **Color**: single-ink mono, or four-layer CMYK at the classic screen angles
-  (cyan 15, magenta 75, yellow 0, black 45 degrees).
+  diffusion on a cell grid, either with the mono/CMYK inks or quantized to a
+  fixed palette (Game Boy, CGA, PICO-8, black and white).
+- **Color**: single-ink mono, four-layer CMYK at the classic screen angles
+  (cyan 15, magenta 75, yellow 0, black 45 degrees), or a fixed output palette.
 - **Tone controls**: brightness, contrast, gamma and inversion.
 - **Presets**: shipped with the app and editable in `config.toml`.
-- **Vector output**: every result is an SVG file.
+- **Output**: SVG by default; PNG and JPEG when the output path ends in
+  `.png`, `.jpg` or `.jpeg`.
 
 ## Workspace
 
@@ -84,8 +86,17 @@ halftone mesh model.obj -o model.svg --preset engraving --rot 25,35,0 --width 80
 Override any setting on top of a preset:
 
 ```sh
-halftone image photo.png --style dots --cell-size 5 --angle 30 --color-mode cmyk
+halftone image photo.png --style circle --cell-size 5 --angle 30 --color-mode cmyk
 ```
+
+Quantize to a fixed palette and export a PNG:
+
+```sh
+halftone image photo.png -o photo.png --preset gameboy --palette pico8 --cell-size 3
+```
+
+PNG and JPEG are selected by the output extension (`.png`, `.jpg`, `.jpeg`);
+anything else writes SVG.
 
 Manage presets:
 

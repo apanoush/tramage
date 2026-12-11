@@ -12,3 +12,4 @@
 - [0005 Reference-scaled cell size](decisions/0005-reference-scaled-cell-size.md)
 - [0006 Ink bounding box crop](decisions/0006-ink-bounding-box-crop.md)
 - [0007 Pattern families](decisions/0007-pattern-families.md)
+- [0008 Palette quantization](decisions/0008-palette-quantization.md)

@@ -8,10 +8,11 @@ use crate::error::Result;
 use crate::halftone::{self, PatternOptions};
 use crate::image_source;
 use crate::mesh;
+use crate::palette::PaletteName;
 use crate::raster::Raster;
 use crate::render3d::{self, Camera};
-use crate::settings::{ColorMode, HalftoneSettings, SCREEN_REFERENCE};
-use crate::shape::Layer;
+use crate::settings::{ColorMode, Family, HalftoneSettings, SCREEN_REFERENCE};
+use crate::shape::{Layer, layers_from_marks};
 use crate::svg::SvgDoc;
 use crate::tone::Tone;
 
@@ -141,19 +142,25 @@ fn effective_cell_size(settings: &HalftoneSettings, raster: &Raster) -> f32 {
 /// Build the ink layers for a raster.
 pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -> Vec<Layer> {
     let cell = effective_cell_size(settings, raster);
+    let opts = PatternOptions {
+        cell,
+        angle: settings.angle,
+        max_scale: settings.max_dot_scale,
+        bayer_size: settings.bayer_size,
+    };
+
+    // A Palette style with a real palette quantizes cell colors. Ink keeps the
+    // older coverage-based behavior for the same styles.
+    if settings.style.family() == Family::Palette && settings.palette != PaletteName::Ink {
+        let marks =
+            halftone::quantize::render(settings.style, raster, tone, opts, settings.palette);
+        return layers_from_marks(marks);
+    }
+
     match settings.color_mode {
         ColorMode::Mono => {
             let map = CoverageMap::mono(raster, tone);
-            let shapes = halftone::render(
-                settings.style,
-                &map,
-                PatternOptions {
-                    cell,
-                    angle: settings.angle,
-                    max_scale: settings.max_dot_scale,
-                    bayer_size: settings.bayer_size,
-                },
-            );
+            let shapes = halftone::render(settings.style, &map, opts);
             vec![Layer::new("ink", settings.foreground, shapes)]
         }
         ColorMode::Cmyk => {
@@ -174,10 +181,8 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
                         settings.style,
                         map,
                         PatternOptions {
-                            cell,
                             angle: settings.angle + offsets[index],
-                            max_scale: settings.max_dot_scale,
-                            bayer_size: settings.bayer_size,
+                            ..opts
                         },
                     );
                     Layer::new(names[index], colors[index], shapes)
@@ -328,6 +333,25 @@ mod tests {
         job.settings.crop = false;
         let full = render(&job).unwrap();
         assert_eq!((full.width, full.height), (64, 64));
+    }
+
+    #[test]
+    fn palette_render_groups_marks_into_color_layers() {
+        let mut j = job(solid(128, 16));
+        j.settings.style = crate::settings::PatternStyle::Ordered;
+        j.settings.palette = PaletteName::Mono;
+        let result = render(&j).unwrap();
+        assert!(result.svg.contains("id=\"ink-000000\""), "{}", result.svg);
+        assert!(result.svg.contains("id=\"ink-ffffff\""), "{}", result.svg);
+    }
+
+    #[test]
+    fn ink_palette_keeps_the_single_ink_layer() {
+        let mut j = job(solid(128, 16));
+        j.settings.style = crate::settings::PatternStyle::Ordered;
+        let result = render(&j).unwrap();
+        assert!(result.svg.contains("id=\"ink\""));
+        assert!(!result.svg.contains("id=\"ink-"));
     }
 
     #[test]

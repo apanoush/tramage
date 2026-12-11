@@ -8,6 +8,7 @@ pub mod dots;
 pub mod grid;
 pub mod lines;
 pub mod ordered;
+pub mod quantize;
 
 use crate::coverage::CoverageMap;
 use crate::settings::PatternStyle;

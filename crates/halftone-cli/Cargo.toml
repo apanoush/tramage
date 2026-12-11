@@ -21,4 +21,4 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-halftone-core.workspace = true
+halftone-core = { workspace = true, features = ["raster"] }
