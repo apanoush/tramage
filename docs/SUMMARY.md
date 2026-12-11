@@ -14,3 +14,4 @@
 - [0007 Pattern families](decisions/0007-pattern-families.md)
 - [0008 Palette quantization](decisions/0008-palette-quantization.md)
 - [0009 Derived palettes and diffusion kernels](decisions/0009-derived-palettes-and-kernels.md)
+- [0010 Glyph rendering](decisions/0010-glyph-rendering.md)

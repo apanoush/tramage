@@ -17,7 +17,8 @@ without pixelation and can be edited, printed or plotted.
   crosshatch. *Palette* covers ordered (Bayer), Floyd-Steinberg, Riemersma and
   Atkinson dithering on a cell grid, with the mono/CMYK inks or quantized to a
   fixed palette (Game Boy, CGA, PICO-8, black and white) or one derived from
-  the image.
+  the image. *Glyph* renders ASCII-art glyphs as vector outlines from a bundled
+  font, with 2:1 cells and a print-direction ramp.
 - **Color**: single-ink mono, four-layer CMYK at the classic screen angles
   (cyan 15, magenta 75, yellow 0, black 45 degrees), or a fixed output palette.
 - **Tone controls**: brightness, contrast, gamma and inversion.
@@ -35,6 +36,10 @@ without pixelation and can be edited, printed or plotted.
 
 See `docs/index.md` for the documentation index and `docs/architecture.md` for the
 design.
+
+The bundled JetBrains Mono Bold font used by Glyph mode is licensed under the
+SIL Open Font License 1.1; see
+`crates/halftone-core/assets/JetBrainsMono-OFL.txt`.
 
 ## Build
 

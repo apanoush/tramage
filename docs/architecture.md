@@ -84,6 +84,18 @@ coverage-based behavior for the same styles. See
 [decisions/0008](decisions/0008-palette-quantization.md) and
 [decisions/0009](decisions/0009-derived-palettes-and-kernels.md).
 
+## Glyph rendering
+
+The Glyph family maps each cell to a character from a density ramp. The font
+(JetBrains Mono Bold, OFL) is compiled into the binary, and glyph outlines are
+parsed with `ttf-parser`, flattened to polylines and emitted as
+`Geometry::Path` with `fill-rule="evenodd"`, so counters such as the hole in
+`o` stay empty and the SVG needs no viewer font. Cell height is twice the width;
+a glyph is scaled so its advance fills the cell width and its baseline sits at
+the font ascender. A dark source maps to a dense glyph because print ink is
+dark. Outlines and metrics are cached per character. See
+[decisions/0010](decisions/0010-glyph-rendering.md).
+
 ## 3D rendering
 
 `render3d::rasterize` normalizes the mesh into a unit bounding sphere, applies

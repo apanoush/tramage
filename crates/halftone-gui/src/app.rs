@@ -27,8 +27,8 @@ use crate::source::{self, SourceKind};
 /// downscale of the exported SVG.
 const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
-/// Families offered in the UI. `Glyph` joins when that family ships.
-const FAMILIES: [Family; 2] = [Family::Dots, Family::Palette];
+/// Families offered in the UI.
+const FAMILIES: [Family; 3] = Family::ALL;
 const PALETTES: [PaletteName; 6] = [
     PaletteName::Ink,
     PaletteName::Mono,

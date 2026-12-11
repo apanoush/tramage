@@ -24,6 +24,9 @@ pub enum Geometry {
         rotation_deg: f32,
     },
     Polygon(Vec<[f32; 2]>),
+    /// Filled path with one or more closed subpaths, using the even-odd rule so
+    /// counters such as the hole in `o` stay empty.
+    Path(Vec<Vec<[f32; 2]>>),
 }
 
 impl Geometry {
@@ -60,6 +63,23 @@ impl Geometry {
                 }
                 (min_x, min_y, max_x, max_y)
             }
+            Self::Path(subpaths) => {
+                let mut min_x = f32::INFINITY;
+                let mut min_y = f32::INFINITY;
+                let mut max_x = f32::NEG_INFINITY;
+                let mut max_y = f32::NEG_INFINITY;
+                for [x, y] in subpaths.iter().flatten() {
+                    min_x = min_x.min(*x);
+                    min_y = min_y.min(*y);
+                    max_x = max_x.max(*x);
+                    max_y = max_y.max(*y);
+                }
+                if min_x.is_finite() {
+                    (min_x, min_y, max_x, max_y)
+                } else {
+                    (0.0, 0.0, 0.0, 0.0)
+                }
+            }
         }
     }
 
@@ -93,6 +113,12 @@ impl Geometry {
             Self::Polygon(points) => {
                 Self::Polygon(points.iter().map(|[x, y]| [x + dx, y + dy]).collect())
             }
+            Self::Path(subpaths) => Self::Path(
+                subpaths
+                    .iter()
+                    .map(|subpath| subpath.iter().map(|[x, y]| [x + dx, y + dy]).collect())
+                    .collect(),
+            ),
         }
     }
 }
@@ -249,5 +275,23 @@ mod tests {
         assert_eq!(layers[0].name, "ink-000000");
         assert_eq!(layers[1].color, Rgba::WHITE);
         assert_eq!(layers[1].shapes.len(), 1);
+    }
+
+    #[test]
+    fn path_bounds_cover_every_subpath() {
+        let path = Geometry::Path(vec![
+            vec![[1.0, 2.0], [3.0, 4.0]],
+            vec![[-1.0, 5.0], [2.0, 0.0]],
+        ]);
+        assert_eq!(path.bounds(), (-1.0, 0.0, 3.0, 5.0));
+    }
+
+    #[test]
+    fn path_translation_moves_every_point() {
+        let path = Geometry::Path(vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
+        assert_eq!(
+            path.translated(1.0, -1.0),
+            Geometry::Path(vec![vec![[2.0, 1.0], [4.0, 3.0]]])
+        );
     }
 }

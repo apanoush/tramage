@@ -54,7 +54,7 @@ impl Family {
                 PatternStyle::Riemersma,
                 PatternStyle::Atkinson,
             ],
-            Self::Glyph => &[],
+            Self::Glyph => &[PatternStyle::Ramp],
         }
     }
 
@@ -122,11 +122,14 @@ pub enum PatternStyle {
     Riemersma,
     /// Atkinson error diffusion, diffusing 6/8 of the error.
     Atkinson,
+    /// Glyph ramp (ASCII art), rendered from a bundled font.
+    #[serde(alias = "glyph", alias = "ascii")]
+    Ramp,
 }
 
 impl PatternStyle {
     /// Every style, in display order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Circle,
         Self::Square,
         Self::Diamond,
@@ -138,6 +141,7 @@ impl PatternStyle {
         Self::FloydSteinberg,
         Self::Riemersma,
         Self::Atkinson,
+        Self::Ramp,
     ];
 
     /// The family this style belongs to.
@@ -146,6 +150,7 @@ impl PatternStyle {
             Self::Ordered | Self::FloydSteinberg | Self::Riemersma | Self::Atkinson => {
                 Family::Palette
             }
+            Self::Ramp => Family::Glyph,
             _ => Family::Dots,
         }
     }
@@ -190,6 +195,7 @@ impl FromStr for PatternStyle {
             "floyd-steinberg" | "floydsteinberg" | "diffusion" => Ok(Self::FloydSteinberg),
             "riemersma" => Ok(Self::Riemersma),
             "atkinson" => Ok(Self::Atkinson),
+            "ramp" | "glyph" | "ascii" => Ok(Self::Ramp),
             other => Err(format!("unknown style '{other}'")),
         }
     }
@@ -209,6 +215,7 @@ impl fmt::Display for PatternStyle {
             Self::FloydSteinberg => "floyd-steinberg",
             Self::Riemersma => "riemersma",
             Self::Atkinson => "atkinson",
+            Self::Ramp => "ramp",
         })
     }
 }
@@ -581,6 +588,7 @@ mod tests {
         assert_eq!(PatternStyle::FloydSteinberg.family(), Family::Palette);
         assert_eq!(PatternStyle::Riemersma.family(), Family::Palette);
         assert_eq!(PatternStyle::Atkinson.family(), Family::Palette);
+        assert_eq!(PatternStyle::Ramp.family(), Family::Glyph);
     }
 
     #[test]
@@ -653,8 +661,7 @@ mod tests {
     fn family_defaults_to_its_first_style() {
         assert_eq!(Family::Dots.default_style(), PatternStyle::Circle);
         assert_eq!(Family::Palette.default_style(), PatternStyle::Ordered);
-        // Glyph has no styles yet; the fallback keeps the call total.
-        assert_eq!(Family::Glyph.default_style(), PatternStyle::Circle);
+        assert_eq!(Family::Glyph.default_style(), PatternStyle::Ramp);
     }
 
     #[test]

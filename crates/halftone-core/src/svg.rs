@@ -204,6 +204,23 @@ fn write_shape(out: &mut String, shape: &Geometry) {
             }
             out.push_str("\"/>\n");
         }
+        Geometry::Path(subpaths) => {
+            let mut data = String::new();
+            for subpath in subpaths {
+                if subpath.is_empty() {
+                    continue;
+                }
+                if !data.is_empty() {
+                    data.push(' ');
+                }
+                let _ = write!(data, "M {},{}", num(subpath[0][0]), num(subpath[0][1]));
+                for [x, y] in &subpath[1..] {
+                    let _ = write!(data, " L {},{}", num(*x), num(*y));
+                }
+                data.push_str(" Z");
+            }
+            let _ = writeln!(out, "    <path fill-rule=\"evenodd\" d=\"{data}\"/>");
+        }
     }
 }
 
@@ -268,6 +285,24 @@ mod tests {
         let mut doc = SvgDoc::new(4, 4);
         doc.background = Rgba::WHITE;
         assert!(doc.to_svg().contains("fill=\"#ffffff\""));
+    }
+
+    #[test]
+    fn writes_paths_with_even_odd_fill() {
+        let mut doc = SvgDoc::new(10, 10);
+        doc.layers.push(Layer::new(
+            "ink",
+            Rgba::BLACK,
+            vec![Geometry::Path(vec![
+                vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]],
+                vec![[3.0, 3.0], [4.0, 3.0]],
+            ])],
+        ));
+        let svg = doc.to_svg();
+        assert!(
+            svg.contains("<path fill-rule=\"evenodd\" d=\"M 1,1 L 2,1 L 2,2 Z M 3,3 L 4,3 Z\"/>"),
+            "{svg}"
+        );
     }
 
     fn circle(cx: f32, cy: f32, r: f32) -> Geometry {

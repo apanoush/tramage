@@ -15,6 +15,7 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0007 Pattern families](decisions/0007-pattern-families.md)
   - [0008 Palette quantization](decisions/0008-palette-quantization.md)
   - [0009 Derived palettes and diffusion kernels](decisions/0009-derived-palettes-and-kernels.md)
+  - [0010 Glyph rendering](decisions/0010-glyph-rendering.md)
 
 ## Packages
 
@@ -33,7 +34,7 @@ The engine. One module per concern:
 | `tone` | Brightness, contrast, gamma, invert |
 | `coverage` | Ink coverage maps, mono and CMYK separation |
 | `palette` | Fixed and median-cut derived palettes, nearest-color quantization |
-| `halftone` | Pattern algorithms (dots, lines, crosshatch, ordered, error diffusion) |
+| `halftone` | Pattern algorithms (dots, lines, crosshatch, ordered, error diffusion, glyphs) |
 | `mesh` | OBJ loading and normalization |
 | `render3d` | Software rasterizer and camera |
 | `shape` | Vector primitives (`Geometry`, `Layer`, `Mark`) |

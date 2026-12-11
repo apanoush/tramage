@@ -292,6 +292,8 @@ enum StyleArg {
     FloydSteinberg,
     Riemersma,
     Atkinson,
+    #[value(alias = "glyph", alias = "ascii")]
+    Ramp,
 }
 
 impl From<StyleArg> for PatternStyle {
@@ -308,6 +310,7 @@ impl From<StyleArg> for PatternStyle {
             StyleArg::FloydSteinberg => Self::FloydSteinberg,
             StyleArg::Riemersma => Self::Riemersma,
             StyleArg::Atkinson => Self::Atkinson,
+            StyleArg::Ramp => Self::Ramp,
         }
     }
 }

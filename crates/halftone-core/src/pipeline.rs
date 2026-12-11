@@ -368,6 +368,7 @@ mod tests {
             crate::settings::PatternStyle::FloydSteinberg,
             crate::settings::PatternStyle::Riemersma,
             crate::settings::PatternStyle::Atkinson,
+            crate::settings::PatternStyle::Ramp,
         ] {
             let mut j = job(solid(80, 16));
             j.settings.style = style;
