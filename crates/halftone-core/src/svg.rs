@@ -32,6 +32,76 @@ impl SvgDoc {
         self.layers.iter().map(|l| l.shapes.len()).sum()
     }
 
+    /// Bounding box of every ink shape as `(min_x, min_y, max_x, max_y)`.
+    ///
+    /// Returns `None` when the document contains no shapes. Non-finite bounds
+    /// are ignored.
+    pub fn ink_bounds(&self) -> Option<(f32, f32, f32, f32)> {
+        let mut bounds: Option<(f32, f32, f32, f32)> = None;
+        for layer in &self.layers {
+            for shape in &layer.shapes {
+                let (x0, y0, x1, y1) = shape.bounds();
+                if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+                    continue;
+                }
+                bounds = Some(match bounds {
+                    Some((bx0, by0, bx1, by1)) => {
+                        (bx0.min(x0), by0.min(y0), bx1.max(x1), by1.max(y1))
+                    }
+                    None => (x0, y0, x1, y1),
+                });
+            }
+        }
+        bounds
+    }
+
+    /// Crop the document to the ink bounding box, expanded by `margin`.
+    ///
+    /// The ink box is clamped to the current canvas first so the crop never
+    /// enlarges the rendered content; the margin may extend past the original
+    /// canvas. Documents without ink are returned unchanged.
+    pub fn cropped(&self, margin: f32) -> Self {
+        let Some((x0, y0, x1, y1)) = self.ink_bounds() else {
+            return self.clone();
+        };
+        let x0 = x0.max(0.0);
+        let y0 = y0.max(0.0);
+        let x1 = x1.min(self.width as f32);
+        let y1 = y1.min(self.height as f32);
+        if x1 <= x0 || y1 <= y0 {
+            return self.clone();
+        }
+        let margin = if margin.is_finite() {
+            margin.max(0.0)
+        } else {
+            0.0
+        };
+        let (x0, y0, x1, y1) = (x0 - margin, y0 - margin, x1 + margin, y1 + margin);
+        let width = (x1 - x0).ceil().max(1.0) as u32;
+        let height = (y1 - y0).ceil().max(1.0) as u32;
+        let dx = -x0;
+        let dy = -y0;
+        let layers = self
+            .layers
+            .iter()
+            .map(|layer| Layer {
+                name: layer.name.clone(),
+                color: layer.color,
+                shapes: layer
+                    .shapes
+                    .iter()
+                    .map(|shape| shape.translated(dx, dy))
+                    .collect(),
+            })
+            .collect();
+        Self {
+            width,
+            height,
+            background: self.background,
+            layers,
+        }
+    }
+
     /// Serialize to an SVG string.
     pub fn to_svg(&self) -> String {
         let mut out = String::with_capacity(self.shape_count() * 48 + 512);
@@ -198,5 +268,75 @@ mod tests {
         let mut doc = SvgDoc::new(4, 4);
         doc.background = Rgba::WHITE;
         assert!(doc.to_svg().contains("fill=\"#ffffff\""));
+    }
+
+    fn circle(cx: f32, cy: f32, r: f32) -> Geometry {
+        Geometry::Circle { cx, cy, r }
+    }
+
+    #[test]
+    fn crops_to_the_ink_bounds_with_margin() {
+        let mut doc = SvgDoc::new(100, 100);
+        doc.layers.push(Layer::new(
+            "ink",
+            Rgba::BLACK,
+            vec![circle(20.0, 30.0, 10.0)],
+        ));
+        let cropped = doc.cropped(5.0);
+        assert_eq!((cropped.width, cropped.height), (30, 30));
+        assert_eq!(cropped.layers[0].shapes[0], circle(15.0, 15.0, 10.0));
+    }
+
+    #[test]
+    fn crops_across_layers() {
+        let mut doc = SvgDoc::new(100, 100);
+        doc.layers.push(Layer::new(
+            "cyan",
+            Rgba::rgb(0, 174, 239),
+            vec![circle(20.0, 20.0, 5.0)],
+        ));
+        doc.layers.push(Layer::new(
+            "black",
+            Rgba::BLACK,
+            vec![circle(80.0, 80.0, 5.0)],
+        ));
+        let cropped = doc.cropped(0.0);
+        assert_eq!((cropped.width, cropped.height), (70, 70));
+        assert_eq!(cropped.layers[0].shapes[0], circle(5.0, 5.0, 5.0));
+        assert_eq!(cropped.layers[1].shapes[0], circle(65.0, 65.0, 5.0));
+    }
+
+    #[test]
+    fn crop_keeps_the_background() {
+        let mut doc = SvgDoc::new(100, 100);
+        doc.background = Rgba::WHITE;
+        doc.layers.push(Layer::new(
+            "ink",
+            Rgba::BLACK,
+            vec![circle(50.0, 50.0, 10.0)],
+        ));
+        let cropped = doc.cropped(0.0);
+        assert_eq!(cropped.background, Rgba::WHITE);
+        assert!(cropped.to_svg().contains("width=\"20\" height=\"20\""));
+    }
+
+    #[test]
+    fn empty_documents_are_not_cropped() {
+        let doc = SvgDoc::new(10, 20);
+        let cropped = doc.cropped(4.0);
+        assert_eq!((cropped.width, cropped.height), (10, 20));
+        assert!(cropped.layers.is_empty());
+    }
+
+    #[test]
+    fn crop_clamps_ink_to_the_canvas() {
+        let mut doc = SvgDoc::new(100, 100);
+        doc.layers
+            .push(Layer::new("ink", Rgba::BLACK, vec![circle(0.0, 0.0, 10.0)]));
+        let cropped = doc.cropped(0.0);
+        assert_eq!((cropped.width, cropped.height), (10, 10));
+        // The dot still extends past the new canvas on the top-left, exactly as
+        // it was clipped by the original one.
+        assert_eq!(cropped.layers[0].shapes[0], circle(0.0, 0.0, 10.0));
     }
 }

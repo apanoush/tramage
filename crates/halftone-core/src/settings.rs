@@ -167,6 +167,10 @@ pub struct HalftoneSettings {
     pub max_dot_scale: f32,
     /// Ordered dither matrix size, 4 or 8.
     pub bayer_size: u8,
+    /// Crop the canvas to the bounding box of the rendered ink.
+    pub crop: bool,
+    /// Padding around the cropped ink, in output pixels.
+    pub crop_margin: f32,
 }
 
 impl Default for HalftoneSettings {
@@ -187,6 +191,8 @@ impl Default for HalftoneSettings {
             height: None,
             max_dot_scale: 1.0,
             bayer_size: 8,
+            crop: false,
+            crop_margin: 0.0,
         }
     }
 }
@@ -212,6 +218,9 @@ impl HalftoneSettings {
         }
         if self.bayer_size != 4 && self.bayer_size != 8 {
             return fail("bayer_size must be 4 or 8".into());
+        }
+        if !self.crop_margin.is_finite() || self.crop_margin < 0.0 {
+            return fail("crop_margin must be zero or greater".into());
         }
         for (label, dim) in [("width", self.width), ("height", self.height)] {
             if let Some(v) = dim {
@@ -241,6 +250,8 @@ impl HalftoneSettings {
             height: Some(self.height),
             max_dot_scale: Some(self.max_dot_scale),
             bayer_size: Some(self.bayer_size),
+            crop: Some(self.crop),
+            crop_margin: Some(self.crop_margin),
         }
     }
 }
@@ -281,6 +292,10 @@ pub struct SettingsPatch {
     pub max_dot_scale: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bayer_size: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crop: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crop_margin: Option<f32>,
 }
 
 impl SettingsPatch {
@@ -332,6 +347,12 @@ impl SettingsPatch {
         if let Some(v) = self.bayer_size {
             out.bayer_size = v;
         }
+        if let Some(v) = self.crop {
+            out.crop = v;
+        }
+        if let Some(v) = self.crop_margin {
+            out.crop_margin = v;
+        }
         out
     }
 }
@@ -343,6 +364,15 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         HalftoneSettings::default().validate().unwrap();
+    }
+
+    #[test]
+    fn rejects_negative_crop_margin() {
+        let settings = HalftoneSettings {
+            crop_margin: -1.0,
+            ..HalftoneSettings::default()
+        };
+        assert!(settings.validate().is_err());
     }
 
     #[test]

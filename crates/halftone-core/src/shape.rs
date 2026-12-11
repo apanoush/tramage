@@ -27,12 +27,26 @@ pub enum Geometry {
 }
 
 impl Geometry {
-    /// Rough bounding box as `(min_x, min_y, max_x, max_y)`.
+    /// Bounding box as `(min_x, min_y, max_x, max_y)`.
+    ///
+    /// Ellipses account for their rotation, so the box always contains the
+    /// whole primitive.
     pub fn bounds(&self) -> (f32, f32, f32, f32) {
         match self {
             Self::Circle { cx, cy, r } => (cx - r, cy - r, cx + r, cy + r),
             Self::Rect { x, y, w, h } => (*x, *y, x + w, y + h),
-            Self::Ellipse { cx, cy, rx, ry, .. } => (cx - rx, cy - ry, cx + rx, cy + ry),
+            Self::Ellipse {
+                cx,
+                cy,
+                rx,
+                ry,
+                rotation_deg,
+            } => {
+                let (sin, cos) = rotation_deg.to_radians().sin_cos();
+                let x = ((rx * cos).powi(2) + (ry * sin).powi(2)).sqrt();
+                let y = ((rx * sin).powi(2) + (ry * cos).powi(2)).sqrt();
+                (cx - x, cy - y, cx + x, cy + y)
+            }
             Self::Polygon(points) => {
                 let mut min_x = f32::INFINITY;
                 let mut min_y = f32::INFINITY;
@@ -45,6 +59,39 @@ impl Geometry {
                     max_y = max_y.max(*y);
                 }
                 (min_x, min_y, max_x, max_y)
+            }
+        }
+    }
+
+    /// A copy moved by `(dx, dy)`.
+    pub fn translated(&self, dx: f32, dy: f32) -> Self {
+        match self {
+            Self::Circle { cx, cy, r } => Self::Circle {
+                cx: cx + dx,
+                cy: cy + dy,
+                r: *r,
+            },
+            Self::Rect { x, y, w, h } => Self::Rect {
+                x: x + dx,
+                y: y + dy,
+                w: *w,
+                h: *h,
+            },
+            Self::Ellipse {
+                cx,
+                cy,
+                rx,
+                ry,
+                rotation_deg,
+            } => Self::Ellipse {
+                cx: cx + dx,
+                cy: cy + dy,
+                rx: *rx,
+                ry: *ry,
+                rotation_deg: *rotation_deg,
+            },
+            Self::Polygon(points) => {
+                Self::Polygon(points.iter().map(|[x, y]| [x + dx, y + dy]).collect())
             }
         }
     }
@@ -65,5 +112,81 @@ impl Layer {
             color,
             shapes,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn circle_bounds_are_centered_on_the_radius() {
+        let circle = Geometry::Circle {
+            cx: 10.0,
+            cy: 20.0,
+            r: 5.0,
+        };
+        assert_eq!(circle.bounds(), (5.0, 15.0, 15.0, 25.0));
+    }
+
+    #[test]
+    fn ellipse_bounds_follow_the_rotation() {
+        let ellipse = Geometry::Ellipse {
+            cx: 10.0,
+            cy: 10.0,
+            rx: 10.0,
+            ry: 5.0,
+            rotation_deg: 90.0,
+        };
+        let (min_x, min_y, max_x, max_y) = ellipse.bounds();
+        assert!((min_x - 5.0).abs() < 1e-4, "{min_x}");
+        assert!((max_x - 15.0).abs() < 1e-4, "{max_x}");
+        assert!((min_y - 0.0).abs() < 1e-4, "{min_y}");
+        assert!((max_y - 20.0).abs() < 1e-4, "{max_y}");
+    }
+
+    #[test]
+    fn polygon_bounds_use_the_extremes() {
+        let polygon = Geometry::Polygon(vec![[1.0, 2.0], [4.0, 0.5], [2.0, 6.0]]);
+        assert_eq!(polygon.bounds(), (1.0, 0.5, 4.0, 6.0));
+    }
+
+    #[test]
+    fn translation_moves_every_variant() {
+        let circle = Geometry::Circle {
+            cx: 1.0,
+            cy: 2.0,
+            r: 3.0,
+        };
+        assert_eq!(
+            circle.translated(10.0, -1.0),
+            Geometry::Circle {
+                cx: 11.0,
+                cy: 1.0,
+                r: 3.0
+            }
+        );
+        let ellipse = Geometry::Ellipse {
+            cx: 1.0,
+            cy: 2.0,
+            rx: 3.0,
+            ry: 4.0,
+            rotation_deg: 30.0,
+        };
+        assert_eq!(
+            ellipse.translated(-1.0, 1.0),
+            Geometry::Ellipse {
+                cx: 0.0,
+                cy: 3.0,
+                rx: 3.0,
+                ry: 4.0,
+                rotation_deg: 30.0
+            }
+        );
+        let polygon = Geometry::Polygon(vec![[1.0, 2.0], [3.0, 4.0]]);
+        assert_eq!(
+            polygon.translated(2.0, 3.0),
+            Geometry::Polygon(vec![[3.0, 5.0], [5.0, 7.0]])
+        );
     }
 }

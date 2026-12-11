@@ -81,12 +81,17 @@ pub fn render(job: &Job) -> Result<RenderResult> {
     let mut doc = SvgDoc::new(dims.0, dims.1);
     doc.background = job.settings.background;
     doc.layers = layers;
+    let doc = if job.settings.crop {
+        doc.cropped(job.settings.crop_margin)
+    } else {
+        doc
+    };
 
     Ok(RenderResult {
-        svg: doc.to_svg(),
-        width: dims.0,
-        height: dims.1,
+        width: doc.width,
+        height: doc.height,
         shapes: doc.shape_count(),
+        svg: doc.to_svg(),
     })
 }
 
@@ -286,6 +291,45 @@ mod tests {
         assert!(!result.svg.contains("id=\"cyan\""));
         assert!(!result.svg.contains("id=\"magenta\""));
         assert!(!result.svg.contains("id=\"yellow\""));
+    }
+
+    #[test]
+    fn crop_trims_to_the_ink() {
+        let mut raster = Raster::new(64, 64);
+        for y in 20..44 {
+            for x in 20..44 {
+                raster.set_pixel(x, y, Rgba::rgb(0, 0, 0));
+            }
+        }
+        let mut job = Job {
+            source: Source::Raster(raster),
+            settings: HalftoneSettings {
+                width: Some(64),
+                height: Some(64),
+                cell_size: 4.0,
+                angle: 0.0,
+                crop: true,
+                crop_margin: 0.0,
+                ..HalftoneSettings::default()
+            },
+            camera: Camera::default(),
+        };
+        let cropped = render(&job).unwrap();
+        assert!(
+            cropped.width < 64 && cropped.height < 64,
+            "cropped to {}x{}",
+            cropped.width,
+            cropped.height
+        );
+        assert!(cropped.width > 16 && cropped.height > 16);
+        assert!(cropped.svg.contains(&format!(
+            "viewBox=\"0 0 {} {}\"",
+            cropped.width, cropped.height
+        )));
+
+        job.settings.crop = false;
+        let full = render(&job).unwrap();
+        assert_eq!((full.width, full.height), (64, 64));
     }
 
     #[test]
