@@ -16,6 +16,7 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0008 Palette quantization](decisions/0008-palette-quantization.md)
   - [0009 Derived palettes and diffusion kernels](decisions/0009-derived-palettes-and-kernels.md)
   - [0010 Glyph rendering](decisions/0010-glyph-rendering.md)
+  - [0011 Two-tier preview](decisions/0011-two-tier-preview.md)
 
 ## Packages
 
@@ -49,4 +50,4 @@ overrides, and calls `pipeline::render`.
 
 ### halftone-gui
 
-The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. The panel shows only the controls that affect the current family. Every slider has a numeric text box. Image previews scroll-zoom and drag-pan; for meshes it calls the rasterizer directly and supports drag rotation.
+The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. The panel shows only the controls that affect the current family. Every slider has a numeric text box. A fast 720 px render appears first; the exact export render replaces it and the footer marks the fast image. Image previews scroll-zoom and drag-pan; for meshes it calls the rasterizer directly and supports drag rotation.

@@ -234,7 +234,16 @@ pub enum Message {
     PreviewPressed,
     PreviewReleased,
     PreviewMoved(Point),
-    PreviewReady(u64, PreviewOutcome),
+    PreviewReady(u64, PreviewQuality, PreviewOutcome),
+}
+
+/// Which render produced the visible preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewQuality {
+    /// Fast interactive render from the cached 720 px source.
+    Fast,
+    /// Exact render of the export job, rasterized at preview size.
+    Exact,
 }
 
 /// Result of a background preview render.
@@ -263,9 +272,15 @@ pub struct Halftone {
     preview: Option<PreviewImage>,
     /// Bumped by every change that invalidates the preview.
     revision: u64,
-    /// Revision of the render currently in flight or last started.
-    rendered_revision: u64,
-    preview_in_flight: bool,
+    /// Revision the fast and exact tracks were last started for.
+    fast_started: Option<u64>,
+    exact_started: Option<u64>,
+    fast_in_flight: bool,
+    exact_in_flight: bool,
+    /// Quality of the visible preview, when one is shown.
+    preview_quality: Option<PreviewQuality>,
+    /// Revision of the visible preview.
+    preview_revision: u64,
     /// Generation of the source load in flight, used to drop stale results.
     load_id: u64,
     loading: bool,
@@ -369,8 +384,12 @@ impl Halftone {
             source_label: String::from("no source"),
             preview: None,
             revision: 0,
-            rendered_revision: 0,
-            preview_in_flight: false,
+            fast_started: None,
+            exact_started: None,
+            fast_in_flight: false,
+            exact_in_flight: false,
+            preview_quality: None,
+            preview_revision: 0,
             load_id: 0,
             loading: false,
             exporting: false,
@@ -471,8 +490,8 @@ impl Halftone {
                     self.error = None;
                 }
             }
-            Message::PreviewReady(revision, outcome) => {
-                self.finish_preview(revision, outcome);
+            Message::PreviewReady(revision, quality, outcome) => {
+                self.finish_preview(revision, quality, outcome);
             }
 
             Message::PresetSelected(name) => {
@@ -613,58 +632,94 @@ impl Halftone {
         }
     }
 
-    /// Start a background preview render when the current one is stale.
+    /// Start the fast and exact preview tracks for the current revision.
     ///
-    /// Only one render runs at a time. Changes made while it runs just bump the
-    /// revision; the follow-up starts as soon as the running render finishes, so
-    /// the latest settings always win without a queue building up.
+    /// The fast track renders from the cached 720 px source and appears
+    /// quickly. The exact track renders the export job at full resolution and
+    /// replaces it when ready. Each track allows one render in flight, so a
+    /// slow exact render never blocks a newer fast one.
     fn schedule_preview(&mut self) -> Task<Message> {
-        if self.preview_in_flight || self.revision == self.rendered_revision {
-            return Task::none();
-        }
         if !self.source.is_loaded() {
-            self.rendered_revision = self.revision;
+            self.fast_started = Some(self.revision);
+            self.exact_started = Some(self.revision);
+            self.fast_in_flight = false;
+            self.exact_in_flight = false;
             self.preview = None;
+            self.preview_quality = None;
             return Task::none();
         }
+
+        let mut tasks = Vec::new();
+        if !self.fast_in_flight && self.fast_started != Some(self.revision) {
+            self.fast_started = Some(self.revision);
+            self.fast_in_flight = true;
+            tasks.push(self.start_preview(self.revision, PreviewQuality::Fast));
+        }
+        if !self.exact_in_flight && self.exact_started != Some(self.revision) {
+            self.exact_started = Some(self.revision);
+            self.exact_in_flight = true;
+            tasks.push(self.start_preview(self.revision, PreviewQuality::Exact));
+        }
+        Task::batch(tasks)
+    }
+
+    /// Build one preview task for `revision` at the requested quality.
+    fn start_preview(&self, revision: u64, quality: PreviewQuality) -> Task<Message> {
         let source = self.source.clone();
         let settings = self.settings.clone();
         let camera = self.camera.clone();
-        let revision = self.revision;
-        self.rendered_revision = revision;
-        self.preview_in_flight = true;
+        let preview_max = match quality {
+            PreviewQuality::Fast => Some(PREVIEW_MAX),
+            PreviewQuality::Exact => None,
+        };
         Task::perform(
             async move {
-                let Some(job) = source::build_job(&source, &settings, &camera, Some(PREVIEW_MAX))
-                else {
-                    return (
-                        revision,
-                        PreviewOutcome {
-                            preview: None,
-                            status: String::new(),
-                            error: Some("nothing to render".to_string()),
-                        },
-                    );
+                let Some(job) = source::build_job(&source, &settings, &camera, preview_max) else {
+                    return PreviewOutcome {
+                        preview: None,
+                        status: String::new(),
+                        error: Some("nothing to render".to_string()),
+                    };
                 };
-                (revision, render_preview(job).await)
+                render_preview(job).await
             },
-            |(revision, outcome)| Message::PreviewReady(revision, outcome),
+            move |outcome| Message::PreviewReady(revision, quality, outcome),
         )
     }
 
     /// Apply a finished render, unless the settings moved on while it ran.
-    fn finish_preview(&mut self, revision: u64, outcome: PreviewOutcome) {
-        self.preview_in_flight = false;
+    ///
+    /// Exact results win over fast results for the same revision, and a late
+    /// fast result never replaces an exact image.
+    fn finish_preview(&mut self, revision: u64, quality: PreviewQuality, outcome: PreviewOutcome) {
+        match quality {
+            PreviewQuality::Fast => self.fast_in_flight = false,
+            PreviewQuality::Exact => self.exact_in_flight = false,
+        }
         if revision != self.revision {
             return;
         }
-        self.preview = outcome.preview;
-        if let Some(error) = outcome.error {
-            self.error = Some(error);
-        } else {
-            self.status = outcome.status;
-            self.error = None;
+        if quality == PreviewQuality::Fast
+            && self.preview_quality == Some(PreviewQuality::Exact)
+            && self.preview_revision == revision
+        {
+            return;
         }
+        if let Some(error) = outcome.error {
+            // Keep the visible preview; the error is reported in the footer.
+            self.error = Some(error);
+            return;
+        }
+        self.preview = outcome.preview;
+        self.preview_quality = self.preview.as_ref().map(|_| quality);
+        self.preview_revision = revision;
+        self.status = outcome.status;
+        self.error = None;
+    }
+
+    /// Whether the visible preview is the fast approximation.
+    fn preview_is_fast(&self) -> bool {
+        self.preview_quality == Some(PreviewQuality::Fast)
     }
 
     /// Label for the footer while background work is running.
@@ -673,8 +728,17 @@ impl Halftone {
             Some("Loading...")
         } else if self.exporting {
             Some("Exporting SVG...")
+        } else if self.exact_in_flight {
+            Some("Rendering exact preview...")
+        } else if self.fast_in_flight
+            && !(self.preview_quality == Some(PreviewQuality::Exact)
+                && self.preview_revision == self.revision)
+        {
+            // The extra fast render is redundant once the exact image for this
+            // revision is already on screen.
+            Some("Rendering preview...")
         } else {
-            self.preview_in_flight.then_some("Rendering...")
+            None
         }
     }
 
@@ -812,12 +876,20 @@ impl Halftone {
                 None => text(self.status.as_str()).into(),
             },
         };
+        let mut line = row![message].spacing(8).align_y(Alignment::Center);
+        if self.preview_is_fast() {
+            line = line.push(
+                text("Fast preview")
+                    .size(12)
+                    .color(Color::from_rgb(0.95, 0.75, 0.4)),
+            );
+        }
         let config_line = match &self.config_path {
             Some(path) => format!("config: {}", path.display()),
             None => String::from("config: built-ins only"),
         };
         container(
-            column![message, text(config_line).size(12)]
+            column![line, text(config_line).size(12)]
                 .spacing(2)
                 .width(Length::Fill),
         )
@@ -1272,18 +1344,22 @@ mod tests {
         let settings = app.settings.clone();
         let camera = app.camera.clone();
         let revision = app.revision;
-        app.rendered_revision = revision;
-        app.preview_in_flight = true;
-        match source::build_job(&source, &settings, &camera, Some(PREVIEW_MAX)) {
-            Some(job) => {
-                let outcome = iced::futures::executor::block_on(render_preview(job));
-                app.finish_preview(revision, outcome);
-            }
-            None => {
-                app.preview = None;
-                app.preview_in_flight = false;
-            }
+        app.fast_started = Some(revision);
+        app.exact_started = Some(revision);
+        app.fast_in_flight = true;
+        app.exact_in_flight = true;
+        for (quality, preview_max) in [
+            (PreviewQuality::Fast, Some(PREVIEW_MAX)),
+            (PreviewQuality::Exact, None),
+        ] {
+            let Some(job) = source::build_job(&source, &settings, &camera, preview_max) else {
+                continue;
+            };
+            let outcome = iced::futures::executor::block_on(render_preview(job));
+            app.finish_preview(revision, quality, outcome);
         }
+        app.fast_in_flight = false;
+        app.exact_in_flight = false;
     }
 
     #[test]
@@ -1515,21 +1591,83 @@ mod tests {
         assert!(outcome.status.contains("shapes"));
     }
 
+    fn preview_outcome(status: &str) -> PreviewOutcome {
+        PreviewOutcome {
+            preview: Some(tiny_preview()),
+            status: status.to_string(),
+            error: None,
+        }
+    }
+
     #[test]
     fn fresh_preview_results_apply() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.preview_in_flight = true;
+        app.fast_in_flight = true;
+        app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fresh"));
+        assert!(app.preview.is_some());
+        assert_eq!(app.preview_quality, Some(PreviewQuality::Fast));
+        assert_eq!(app.status, "fresh");
+        assert!(!app.fast_in_flight);
+        assert_eq!(app.busy_label(), None);
+    }
+
+    #[test]
+    fn exact_preview_replaces_fast() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.fast_in_flight = true;
+        app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
+        assert_eq!(app.preview_quality, Some(PreviewQuality::Fast));
+
+        app.exact_in_flight = true;
         app.finish_preview(
             app.revision,
-            PreviewOutcome {
-                preview: Some(tiny_preview()),
-                status: "fresh".to_string(),
-                error: None,
-            },
+            PreviewQuality::Exact,
+            preview_outcome("exact"),
         );
-        assert!(app.preview.is_some());
-        assert_eq!(app.status, "fresh");
-        assert!(!app.preview_in_flight);
+        assert_eq!(app.preview_quality, Some(PreviewQuality::Exact));
+        assert_eq!(app.status, "exact");
+        assert!(!app.exact_in_flight);
+    }
+
+    #[test]
+    fn late_fast_does_not_replace_exact() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.exact_in_flight = true;
+        app.finish_preview(
+            app.revision,
+            PreviewQuality::Exact,
+            preview_outcome("exact"),
+        );
+
+        app.fast_in_flight = true;
+        app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
+        assert_eq!(app.preview_quality, Some(PreviewQuality::Exact));
+        assert_eq!(app.status, "exact");
+        assert!(!app.fast_in_flight);
+    }
+
+    #[test]
+    fn fast_preview_is_marked_until_exact_arrives() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        assert!(!app.preview_is_fast());
+        app.fast_in_flight = true;
+        app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
+        assert!(app.preview_is_fast());
+        app.exact_in_flight = true;
+        app.finish_preview(
+            app.revision,
+            PreviewQuality::Exact,
+            preview_outcome("exact"),
+        );
+        assert!(!app.preview_is_fast());
+    }
+
+    #[test]
+    fn redundant_fast_render_does_not_show_busy_label() {
+        let mut app = Halftone::from_config(AppConfig::default());
+        app.preview_quality = Some(PreviewQuality::Exact);
+        app.preview_revision = app.revision;
+        app.fast_in_flight = true;
         assert_eq!(app.busy_label(), None);
     }
 
@@ -1539,18 +1677,11 @@ mod tests {
         app.status = "before".to_string();
         let stale = app.revision;
         app.mark_dirty();
-        app.preview_in_flight = true;
-        app.finish_preview(
-            stale,
-            PreviewOutcome {
-                preview: Some(tiny_preview()),
-                status: "stale".to_string(),
-                error: None,
-            },
-        );
+        app.fast_in_flight = true;
+        app.finish_preview(stale, PreviewQuality::Fast, preview_outcome("stale"));
         assert!(app.preview.is_none());
         assert_eq!(app.status, "before");
-        assert!(!app.preview_in_flight);
+        assert!(!app.fast_in_flight);
     }
 
     #[test]
@@ -1559,40 +1690,42 @@ mod tests {
         app.source = image_source(solid(0, 32));
         app.mark_dirty();
         let _ = app.schedule_preview();
-        assert!(app.preview_in_flight);
-        assert_eq!(app.busy_label(), Some("Rendering..."));
-        let first = app.rendered_revision;
+        assert!(app.fast_in_flight);
+        assert!(app.exact_in_flight);
+        assert_eq!(app.busy_label(), Some("Rendering exact preview..."));
+        let first = app.revision;
 
         app.mark_dirty();
         let _ = app.schedule_preview();
-        // The change is pending; the running render is not replaced.
-        assert_eq!(app.rendered_revision, first);
-        assert!(app.preview_in_flight);
+        // Both tracks are busy; the change waits for the running renders.
+        assert_eq!(app.fast_started, Some(first));
+        assert_eq!(app.exact_started, Some(first));
+        assert!(app.fast_in_flight);
+        assert!(app.exact_in_flight);
 
-        app.finish_preview(
-            first,
-            PreviewOutcome {
-                preview: None,
-                status: "stale".to_string(),
-                error: None,
-            },
-        );
-        assert!(!app.preview_in_flight);
-
-        // The next scheduling pass starts the latest revision.
+        // A stale fast result frees the fast track, which restarts at the
+        // latest revision even though the exact render is still running.
+        app.finish_preview(first, PreviewQuality::Fast, preview_outcome("stale"));
+        assert!(!app.fast_in_flight);
         let _ = app.schedule_preview();
-        assert!(app.preview_in_flight);
-        assert_eq!(app.rendered_revision, app.revision);
+        assert!(app.fast_in_flight);
+        assert_eq!(app.fast_started, Some(app.revision));
 
+        // The stale exact result frees the exact track, which catches up too.
+        app.finish_preview(first, PreviewQuality::Exact, preview_outcome("stale"));
+        assert!(!app.exact_in_flight);
+        let _ = app.schedule_preview();
+        assert!(app.exact_in_flight);
+        assert_eq!(app.exact_started, Some(app.revision));
+
+        app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
         app.finish_preview(
             app.revision,
-            PreviewOutcome {
-                preview: Some(tiny_preview()),
-                status: "fresh".to_string(),
-                error: None,
-            },
+            PreviewQuality::Exact,
+            preview_outcome("exact"),
         );
         assert_eq!(app.busy_label(), None);
+        assert_eq!(app.preview_quality, Some(PreviewQuality::Exact));
         assert!(app.preview.is_some());
     }
 
@@ -1623,8 +1756,9 @@ mod tests {
         assert!(app.source.is_loaded());
         assert!(!app.loading);
         assert_eq!(app.source_label, "photo.png");
-        assert!(app.preview_in_flight);
-        assert_eq!(app.busy_label(), Some("Rendering..."));
+        assert!(app.fast_in_flight);
+        assert!(app.exact_in_flight);
+        assert_eq!(app.busy_label(), Some("Rendering exact preview..."));
     }
 
     #[test]
@@ -1662,8 +1796,10 @@ mod tests {
     #[test]
     fn busy_label_prioritizes_loading_and_exporting() {
         let mut app = Halftone::from_config(AppConfig::default());
-        app.preview_in_flight = true;
-        assert_eq!(app.busy_label(), Some("Rendering..."));
+        app.fast_in_flight = true;
+        assert_eq!(app.busy_label(), Some("Rendering preview..."));
+        app.exact_in_flight = true;
+        assert_eq!(app.busy_label(), Some("Rendering exact preview..."));
         app.exporting = true;
         assert_eq!(app.busy_label(), Some("Exporting SVG..."));
         app.loading = true;
