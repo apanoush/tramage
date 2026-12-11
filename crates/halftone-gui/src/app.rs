@@ -1623,6 +1623,14 @@ mod tests {
     }
 
     #[test]
+    fn config_warnings_are_kept_for_the_footer() {
+        let mut config = AppConfig::default();
+        config.warnings.push("example warning".to_string());
+        let app = Halftone::from_config(config);
+        assert_eq!(app.warnings, vec!["example warning".to_string()]);
+    }
+
+    #[test]
     fn fresh_preview_results_apply() {
         let mut app = Halftone::from_config(AppConfig::default());
         app.fast_in_flight = true;
