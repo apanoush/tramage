@@ -22,6 +22,7 @@ use crate::error::{Error, Result};
 use crate::palette::PaletteName;
 use crate::preset::{AppConfig, builtin_presets};
 use crate::settings::{Family, HalftoneSettings, PatternStyle, SettingsPatch};
+use crate::theme::ThemeName;
 
 const APP_QUALIFIER: &str = "";
 const APP_ORGANIZATION: &str = "";
@@ -58,6 +59,22 @@ const PATCH_KEYS: &[&str] = &[
 struct ProgramFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     default_preset: Option<String>,
+    #[serde(skip_serializing_if = "GuiFile::is_empty")]
+    gui: GuiFile,
+}
+
+/// GUI settings table.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct GuiFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<String>,
+}
+
+impl GuiFile {
+    fn is_empty(&self) -> bool {
+        self.theme.is_none()
+    }
 }
 
 /// Presets file.
@@ -195,7 +212,7 @@ pub fn init_project(dir: &Path, force: bool) -> Result<Vec<PathBuf>> {
         }
     }
     std::fs::create_dir_all(dir)?;
-    write_program(&config, "classic")?;
+    write_program(&config, "classic", ThemeName::Dark)?;
     write_presets(&presets, &builtin_presets())?;
     Ok(vec![config, presets])
 }
@@ -230,6 +247,22 @@ fn apply_program(config: &mut AppConfig, path: &Path) -> Result<()> {
     if let Some(default) = file.default_preset {
         config.default_preset = default;
     }
+    if let Some(theme) = file.gui.theme {
+        match theme.parse::<ThemeName>() {
+            Ok(name) => config.theme = name,
+            Err(_) => {
+                let names = ThemeName::ALL
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                config.warnings.push(format!(
+                    "{}: unknown theme '{theme}'; expected one of: {names}",
+                    path.display()
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -255,9 +288,12 @@ fn read_presets_file(path: &Path) -> Result<PresetsFile> {
         .map_err(|e| Error::Config(format!("{}: {e}", path.display())))
 }
 
-fn write_program(path: &Path, default_preset: &str) -> Result<()> {
+fn write_program(path: &Path, default_preset: &str, theme: ThemeName) -> Result<()> {
     let file = ProgramFile {
         default_preset: Some(default_preset.to_string()),
+        gui: GuiFile {
+            theme: Some(theme.to_string()),
+        },
     };
     let text = toml::to_string_pretty(&file)
         .map_err(|e| Error::Config(format!("failed to serialize config: {e}")))?;
@@ -329,13 +365,13 @@ fn audit_program(path: &Path, value: &Value, warnings: &mut Vec<String>) {
         return;
     };
     for key in table.keys() {
-        if key == "default_preset" {
+        if key == "default_preset" || key == "gui" {
             continue;
         }
-        let hint = match key.as_str() {
-            "presets" => " (presets now live in presets.toml)",
-            "gui" => " (GUI settings are not implemented yet)",
-            _ => "",
+        let hint = if key == "presets" {
+            " (presets now live in presets.toml)"
+        } else {
+            ""
         };
         warnings.push(format!("{}: unknown key `{key}`{hint}", path.display()));
     }
@@ -345,6 +381,22 @@ fn audit_program(path: &Path, value: &Value, warnings: &mut Vec<String>) {
                 "{}: `default_preset` must be a string",
                 path.display()
             ));
+        }
+    }
+    if let Some(gui) = table.get("gui") {
+        let Some(gui) = gui.as_table() else {
+            warnings.push(format!("{}: `gui` must be a table", path.display()));
+            return;
+        };
+        for key in gui.keys() {
+            if key != "theme" {
+                warnings.push(format!("{}: unknown key `gui.{key}`", path.display()));
+            }
+        }
+        if let Some(theme) = gui.get("theme") {
+            if !theme.is_str() {
+                warnings.push(format!("{}: `gui.theme` must be a string", path.display()));
+            }
         }
     }
 }
@@ -493,6 +545,7 @@ mod tests {
         let config: ProgramFile =
             toml::from_str(&std::fs::read_to_string(&paths[0]).unwrap()).unwrap();
         assert_eq!(config.default_preset.as_deref(), Some("classic"));
+        assert_eq!(config.gui.theme.as_deref(), Some("dark"));
 
         let presets: PresetsFile =
             toml::from_str(&std::fs::read_to_string(&paths[1]).unwrap()).unwrap();
@@ -546,6 +599,29 @@ mod tests {
                 .warnings
                 .iter()
                 .any(|warning| warning.contains("missing")),
+            "{:?}",
+            config.warnings
+        );
+    }
+
+    #[test]
+    fn theme_layers_override_and_invalid_values_keep_the_previous_theme() {
+        let dir = temp_dir("theme");
+        let project = dir.join("project.toml");
+        let user = dir.join("user.toml");
+        write(&project, "[gui]\ntheme = \"nord\"\n");
+        write(&user, "[gui]\ntheme = \"tokyo-night\"\n");
+        let config = load_from_paths(Some(&project), None, Some(&user), None).unwrap();
+        assert_eq!(config.theme, ThemeName::TokyoNight);
+
+        write(&user, "[gui]\ntheme = \"not-a-theme\"\n");
+        let config = load_from_paths(Some(&project), None, Some(&user), None).unwrap();
+        assert_eq!(config.theme, ThemeName::Nord);
+        assert!(
+            config
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("unknown theme")),
             "{:?}",
             config.warnings
         );

@@ -4,12 +4,15 @@ use std::collections::BTreeMap;
 
 use crate::palette::PaletteName;
 use crate::settings::{ColorMode, HalftoneSettings, PatternStyle, SettingsPatch};
+use crate::theme::ThemeName;
 
 /// Application configuration: a default preset plus a registry of patches.
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub default_preset: String,
     pub presets: BTreeMap<String, SettingsPatch>,
+    /// GUI theme resolved from the program config.
+    pub theme: ThemeName,
     /// Non-fatal problems found while loading the configuration files.
     pub warnings: Vec<String>,
 }
@@ -19,6 +22,7 @@ impl Default for AppConfig {
         Self {
             default_preset: "classic".to_string(),
             presets: builtin_presets(),
+            theme: ThemeName::Dark,
             warnings: Vec::new(),
         }
     }

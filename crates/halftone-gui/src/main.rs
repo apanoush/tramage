@@ -6,7 +6,7 @@ mod source;
 
 use std::path::PathBuf;
 
-use iced::{Size, Theme};
+use iced::Size;
 
 /// Command-line options.
 #[derive(Debug, clap::Parser)]
@@ -29,7 +29,7 @@ fn main() -> iced::Result {
         app::Halftone::view,
     )
     .title("Halftone")
-    .theme(Theme::TokyoNight)
+    .theme(app::Halftone::theme)
     .window_size(Size::new(1280.0, 840.0))
     .antialiasing(true)
     .run()

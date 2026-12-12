@@ -1,1 +1,4 @@
 default_preset = "classic"
+
+[gui]
+theme = "dark"

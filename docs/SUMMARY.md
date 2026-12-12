@@ -17,3 +17,4 @@
 - [0010 Glyph rendering](decisions/0010-glyph-rendering.md)
 - [0011 Two-tier preview](decisions/0011-two-tier-preview.md)
 - [0012 Configuration files and project defaults](decisions/0012-config-files-and-defaults.md)
+- [0013 GUI theme](decisions/0013-gui-theme.md)

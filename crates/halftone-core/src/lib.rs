@@ -20,6 +20,7 @@ pub mod render3d;
 pub mod settings;
 pub mod shape;
 pub mod svg;
+pub mod theme;
 pub mod tone;
 
 #[cfg(feature = "raster")]
@@ -35,3 +36,4 @@ pub use settings::{
     ColorMode, DotShape, Family, HalftoneSettings, PatternStyle, SCREEN_REFERENCE, SettingsPatch,
 };
 pub use shape::{Geometry, Layer};
+pub use theme::ThemeName;

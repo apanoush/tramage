@@ -132,5 +132,8 @@ Locations are resolved by `config` from lowest to highest precedence:
 
 `halftone init` writes the project baseline. The audit reports unknown keys and
 keys ignored by the resolved family without failing the load. `save_target`
-selects the user presets file unless an explicit path is given. See
-[decisions/0012](decisions/0012-config-files-and-defaults.md).
+selects the user presets file unless an explicit path is given. Program settings
+also carry the GUI theme; `theme::ThemeName` validates the name in core and the
+GUI maps it to an iced theme (default `dark`). See
+[decisions/0012](decisions/0012-config-files-and-defaults.md) and
+[decisions/0013](decisions/0013-gui-theme.md).

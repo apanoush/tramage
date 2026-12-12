@@ -10,7 +10,7 @@ use halftone_core::pipeline::{self, Job};
 use halftone_core::render3d::Camera;
 use halftone_core::{
     AppConfig, ColorMode, Family, HalftoneSettings, PaletteName, PatternStyle, Rgba,
-    SCREEN_REFERENCE,
+    SCREEN_REFERENCE, ThemeName,
 };
 use iced::widget::{
     Stack, button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable,
@@ -266,6 +266,7 @@ pub struct Halftone {
     config: AppConfig,
     presets: Vec<String>,
     settings: HalftoneSettings,
+    theme: iced::Theme,
     camera: Camera,
     source: SourceKind,
     source_label: String,
@@ -374,6 +375,7 @@ impl Halftone {
     pub fn from_config(config: AppConfig) -> Self {
         let settings = config.resolve(&config.default_preset).unwrap_or_default();
         let camera = Camera::default();
+        let theme = iced_theme(config.theme);
         let param_text = Param::ALL.map(|param| format_number(param.value(&settings, &camera)));
         let presets = config
             .preset_names()
@@ -386,6 +388,7 @@ impl Halftone {
             config,
             presets,
             settings,
+            theme,
             camera,
             source: SourceKind::None,
             source_label: String::from("no source"),
@@ -417,6 +420,11 @@ impl Halftone {
         };
         app.sync_text_fields();
         app
+    }
+
+    /// Current GUI theme, read by the iced application builder.
+    pub fn theme(&self) -> iced::Theme {
+        self.theme.clone()
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -767,6 +775,7 @@ impl Halftone {
             Ok(()) => {
                 self.config = config::load(None, None).unwrap_or_default();
                 self.warnings = self.config.warnings.clone();
+                self.theme = iced_theme(self.config.theme);
                 self.presets = self
                     .config
                     .preset_names()
@@ -1262,6 +1271,34 @@ async fn export_svg(
     }
 }
 
+/// Map a configured theme name to the iced built-in.
+fn iced_theme(name: ThemeName) -> Theme {
+    match name {
+        ThemeName::Light => Theme::Light,
+        ThemeName::Dark => Theme::Dark,
+        ThemeName::Dracula => Theme::Dracula,
+        ThemeName::Nord => Theme::Nord,
+        ThemeName::SolarizedLight => Theme::SolarizedLight,
+        ThemeName::SolarizedDark => Theme::SolarizedDark,
+        ThemeName::GruvboxLight => Theme::GruvboxLight,
+        ThemeName::GruvboxDark => Theme::GruvboxDark,
+        ThemeName::CatppuccinLatte => Theme::CatppuccinLatte,
+        ThemeName::CatppuccinFrappe => Theme::CatppuccinFrappe,
+        ThemeName::CatppuccinMacchiato => Theme::CatppuccinMacchiato,
+        ThemeName::CatppuccinMocha => Theme::CatppuccinMocha,
+        ThemeName::TokyoNight => Theme::TokyoNight,
+        ThemeName::TokyoNightStorm => Theme::TokyoNightStorm,
+        ThemeName::TokyoNightLight => Theme::TokyoNightLight,
+        ThemeName::KanagawaWave => Theme::KanagawaWave,
+        ThemeName::KanagawaDragon => Theme::KanagawaDragon,
+        ThemeName::KanagawaLotus => Theme::KanagawaLotus,
+        ThemeName::Moonfly => Theme::Moonfly,
+        ThemeName::Nightfly => Theme::Nightfly,
+        ThemeName::Oxocarbon => Theme::Oxocarbon,
+        ThemeName::Ferra => Theme::Ferra,
+    }
+}
+
 fn format_number(value: f32) -> String {
     if !value.is_finite() {
         return "0".to_string();
@@ -1628,6 +1665,12 @@ mod tests {
         config.warnings.push("example warning".to_string());
         let app = Halftone::from_config(config);
         assert_eq!(app.warnings, vec!["example warning".to_string()]);
+    }
+
+    #[test]
+    fn default_theme_is_neutral_dark() {
+        let app = Halftone::from_config(AppConfig::default());
+        assert_eq!(app.theme(), iced::Theme::Dark);
     }
 
     #[test]
