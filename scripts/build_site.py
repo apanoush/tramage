@@ -52,7 +52,7 @@ PLATFORMS = (
 
 # Applications packaged by the release workflow.
 COMPONENTS = (
-    ("tramage-cli", "Command line"),
+    ("tramage", "Command line"),
     ("tramage-gui", "Desktop app"),
 )
 

@@ -32,7 +32,7 @@ without pixelation and can be edited, printed or plotted.
 | Crate | Role |
 | --- | --- |
 | `crates/tramage-core` | The engine: sources, halftone algorithms, SVG writer, pipeline |
-| `crates/tramage-cli` | `tramage`, the command line interface |
+| `crates/tramage` | `tramage`, the command line interface |
 | `crates/tramage-gui` | `tramage-gui`, the iced desktop interface |
 
 See `docs/index.md` for the documentation index and `docs/architecture.md` for the

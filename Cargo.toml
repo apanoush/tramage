@@ -2,7 +2,7 @@
 resolver = "3"
 members = [
     "crates/tramage-core",
-    "crates/tramage-cli",
+    "crates/tramage",
     "crates/tramage-gui",
 ]
 

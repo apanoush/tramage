@@ -33,7 +33,7 @@ The engine. One module per concern:
 | `output` | Default export file naming shared by the CLI and GUI |
 | `pipeline` | End-to-end render entry point |
 
-### tramage-cli
+### tramage
 
 The `tramage` binary. Parses arguments with `clap`, resolves a preset, applies
 overrides, and calls `pipeline::render`.

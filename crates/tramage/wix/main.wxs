@@ -60,7 +60,7 @@
 
     <Product
         Id='*'
-        Name='tramage-cli'
+        Name='tramage'
         UpgradeCode='C6F15B46-A031-4048-9488-BEAA729332A6'
         Manufacturer='aa-p'
         Language='1033'
@@ -83,11 +83,11 @@
             DowngradeErrorMessage='A newer version of [ProductName] is already installed. Setup will now exit.'/>
 
         <Media Id='1' Cabinet='media1.cab' EmbedCab='yes' DiskPrompt='CD-ROM #1'/>
-        <Property Id='DiskPrompt' Value='tramage-cli Installation'/>
+        <Property Id='DiskPrompt' Value='tramage Installation'/>
 
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='$(var.PlatformProgramFilesFolder)' Name='PFiles'>
-                <Directory Id='APPLICATIONFOLDER' Name='tramage-cli'>
+                <Directory Id='APPLICATIONFOLDER' Name='tramage'>
                     
                     <!--
                       Enabling the license sidecar file in the installer is a four step process:
