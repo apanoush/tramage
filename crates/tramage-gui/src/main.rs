@@ -1,4 +1,4 @@
-//! `halftone-gui` entry point.
+//! `tramage-gui` entry point.
 
 mod app;
 mod preview;
@@ -11,9 +11,9 @@ use iced::Size;
 /// Command-line options.
 #[derive(Debug, clap::Parser)]
 #[command(
-    name = "halftone-gui",
+    name = "tramage-gui",
     version,
-    about = "Desktop interface for the halftone engine"
+    about = "Desktop interface for the tramage engine"
 )]
 struct Args {
     /// Image to open on startup.
@@ -24,12 +24,12 @@ struct Args {
 fn main() -> iced::Result {
     let args = <Args as clap::Parser>::parse();
     iced::application(
-        move || app::Halftone::new(args.open.clone()),
-        app::Halftone::update,
-        app::Halftone::view,
+        move || app::Tramage::new(args.open.clone()),
+        app::Tramage::update,
+        app::Tramage::view,
     )
-    .title("Halftone")
-    .theme(app::Halftone::theme)
+    .title("Tramage")
+    .theme(app::Tramage::theme)
     .window_size(Size::new(1280.0, 840.0))
     .antialiasing(true)
     .run()
@@ -41,10 +41,10 @@ mod tests {
 
     #[test]
     fn cli_parses_an_open_path() {
-        let args = <Args as clap::Parser>::try_parse_from(["halftone-gui"]).unwrap();
+        let args = <Args as clap::Parser>::try_parse_from(["tramage-gui"]).unwrap();
         assert_eq!(args.open, None);
-        let args = <Args as clap::Parser>::try_parse_from(["halftone-gui", "--open", "photo.png"])
-            .unwrap();
+        let args =
+            <Args as clap::Parser>::try_parse_from(["tramage-gui", "--open", "photo.png"]).unwrap();
         assert_eq!(
             args.open.as_deref(),
             Some(std::path::Path::new("photo.png"))

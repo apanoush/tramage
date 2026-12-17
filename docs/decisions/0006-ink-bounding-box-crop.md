@@ -2,7 +2,7 @@
 
 ## Context
 
-Halftone output often carries empty margins, especially for logos and graphics on white or transparent backgrounds, and for meshes rendered inside a square canvas. Users want an optional trim to the drawn content without changing the halftone pattern. The source image may also have faint, noisy, or transparent edges that are not truly empty.
+Tramage output often carries empty margins, especially for logos and graphics on white or transparent backgrounds, and for meshes rendered inside a square canvas. Users want an optional trim to the drawn content without changing the halftone pattern. The source image may also have faint, noisy, or transparent edges that are not truly empty.
 
 ## Decision
 
@@ -30,4 +30,4 @@ The GUI keeps a persisted canvas crop with a margin slider. Its export dialog ad
 
 - [0003 Pixel-based canvas for v1](0003-pixel-based-canvas.md)
 - [0005 Reference-scaled cell size](0005-reference-scaled-cell-size.md)
-- `crates/halftone-core/src/shape.rs`, `svg.rs`, and `pipeline.rs` tests
+- `crates/tramage-core/src/shape.rs`, `svg.rs`, and `pipeline.rs` tests

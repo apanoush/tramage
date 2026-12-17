@@ -1,21 +1,21 @@
-//! `halftone` command line interface.
+//! `tramage` command line interface.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use halftone_core::config;
-use halftone_core::export::{self, Format};
-use halftone_core::pipeline::{self, Job, RenderResult};
-use halftone_core::render3d::Camera;
-use halftone_core::{
+use tramage_core::config;
+use tramage_core::export::{self, Format};
+use tramage_core::pipeline::{self, Job, RenderResult};
+use tramage_core::render3d::Camera;
+use tramage_core::{
     AppConfig, ColorMode, DotShape, HalftoneSettings, PaletteName, PatternStyle, Rgba,
 };
 
 #[derive(Parser)]
 #[command(
-    name = "halftone",
+    name = "tramage",
     version,
     about = "Convert images and 3D OBJ meshes to vector halftone SVG"
 )]
@@ -574,7 +574,7 @@ fn resolve_settings(common: &CommonArgs) -> Result<(HalftoneSettings, AppConfig)
         .unwrap_or_else(|| cfg.default_preset.clone());
     let mut settings = cfg
         .resolve(&name)
-        .ok_or_else(|| anyhow!("unknown preset '{name}'; run `halftone preset list`"))?;
+        .ok_or_else(|| anyhow!("unknown preset '{name}'; run `tramage preset list`"))?;
     common.overrides.apply(&mut settings);
     if common.width.is_some() {
         settings.width = common.width;
@@ -663,7 +663,7 @@ fn output_path(input: &Path, output: Option<&Path>) -> PathBuf {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "output".to_string());
-        input.with_file_name(format!("{stem}.halftone.svg"))
+        input.with_file_name(format!("{stem}.tramage.svg"))
     })
 }
 
@@ -703,5 +703,13 @@ mod tests {
         }
         .apply(&mut settings);
         assert!(!settings.crop);
+    }
+
+    #[test]
+    fn default_output_path_uses_tramage_suffix() {
+        assert_eq!(
+            output_path(Path::new("photo.ppm"), None),
+            PathBuf::from("photo.tramage.svg")
+        );
     }
 }

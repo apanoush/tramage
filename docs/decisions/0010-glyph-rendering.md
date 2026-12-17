@@ -10,7 +10,7 @@ we need outlines instead.
 ## Decision
 
 - Bundle JetBrains Mono Bold under the SIL Open Font License 1.1
-  (`crates/halftone-core/assets/`), the same family the reference crate uses.
+  (`crates/tramage-core/assets/`), the same family the reference crate uses.
 - Parse outlines with `ttf-parser` 0.25. Its `OutlineBuilder` yields move, line,
   quadratic and cubic commands without rasterizing.
 - Flatten curves to polylines (6 segments per quadratic or cubic) and drop

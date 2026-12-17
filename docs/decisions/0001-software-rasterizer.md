@@ -9,7 +9,7 @@ render.
 
 ## Decision
 
-Implement a small software rasterizer in `halftone-core` (`render3d`): mesh
+Implement a small software rasterizer in `tramage-core` (`render3d`): mesh
 normalization, Euler model rotation, perspective projection via `glam`, an
 OpenGL-style z-buffer, and Lambert shading with an ambient term. Output is an
 ordinary `Raster`, identical to the image path.

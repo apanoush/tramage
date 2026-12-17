@@ -2,11 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use halftone_core::pipeline::{self, Job};
-use halftone_core::{ColorMode, HalftoneSettings, PatternStyle};
+use tramage_core::pipeline::{self, Job};
+use tramage_core::{ColorMode, HalftoneSettings, PatternStyle};
 
 fn temp_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join("halftone-tests");
+    let dir = std::env::temp_dir().join("tramage-tests");
     std::fs::create_dir_all(&dir).expect("create temp dir");
     dir
 }

@@ -1,10 +1,10 @@
 [package]
-name = "halftone-core"
+name = "tramage-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Halftone conversion engine: images and 3D meshes to vector SVG"
+description = "Tramage conversion engine: images and 3D meshes to vector SVG"
 
 [features]
 # PNG/JPEG export. Pulls in resvg; library users that only need SVG can leave

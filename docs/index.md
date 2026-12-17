@@ -1,6 +1,6 @@
 # Documentation index
 
-Halftone converts images and 3D OBJ meshes into vector halftone SVG.
+Tramage converts images and 3D OBJ meshes into vector halftone SVG.
 
 ## Overview
 
@@ -19,10 +19,11 @@ Halftone converts images and 3D OBJ meshes into vector halftone SVG.
   - [0011 Two-tier preview](decisions/0011-two-tier-preview.md)
   - [0012 Configuration files and project defaults](decisions/0012-config-files-and-defaults.md)
   - [0013 GUI theme](decisions/0013-gui-theme.md)
+  - [0014 Rename to Tramage](decisions/0014-rename-to-tramage.md)
 
 ## Packages
 
-### halftone-core
+### tramage-core
 
 The engine. One module per concern:
 
@@ -46,11 +47,11 @@ The engine. One module per concern:
 | `export` | PNG/JPEG export, behind the `raster` feature |
 | `pipeline` | End-to-end render entry point |
 
-### halftone-cli
+### tramage-cli
 
-The `halftone` binary. Parses arguments with `clap`, resolves a preset, applies
+The `tramage` binary. Parses arguments with `clap`, resolves a preset, applies
 overrides, and calls `pipeline::render`.
 
-### halftone-gui
+### tramage-gui
 
-The `halftone-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. The panel shows only the controls that affect the current family. Every slider has a numeric text box. A fast 720 px render appears first; the exact export render replaces it and the footer marks the fast image. Image previews scroll-zoom and drag-pan; for meshes it calls the rasterizer directly and supports drag rotation.
+The `tramage-gui` binary. iced desktop UI. Keeps the loaded source in memory, rebuilds the SVG on every change, and rasterizes it with `resvg` for an exact preview. The panel shows only the controls that affect the current family. Every slider has a numeric text box. A fast 720 px render appears first; the exact export render replaces it and the footer marks the fast image. Image previews scroll-zoom and drag-pan; for meshes it calls the rasterizer directly and supports drag rotation.

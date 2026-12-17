@@ -1491,42 +1491,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "halftone-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "halftone-core",
-]
-
-[[package]]
-name = "halftone-core"
-version = "0.1.0"
-dependencies = [
- "directories",
- "glam 0.34.1",
- "image",
- "rayon",
- "resvg",
- "serde",
- "thiserror 2.0.21",
- "tobj",
- "toml",
- "ttf-parser",
-]
-
-[[package]]
-name = "halftone-gui"
-version = "0.1.0"
-dependencies = [
- "clap",
- "halftone-core",
- "iced",
- "resvg",
- "rfd",
-]
-
-[[package]]
 name = "harfrust"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4062,6 +4026,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "tramage-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "tramage-core",
+]
+
+[[package]]
+name = "tramage-core"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "glam 0.34.1",
+ "image",
+ "rayon",
+ "resvg",
+ "serde",
+ "thiserror 2.0.21",
+ "tobj",
+ "toml",
+ "ttf-parser",
+]
+
+[[package]]
+name = "tramage-gui"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "iced",
+ "resvg",
+ "rfd",
+ "tramage-core",
 ]
 
 [[package]]

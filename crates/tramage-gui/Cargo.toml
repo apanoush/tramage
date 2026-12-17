@@ -1,10 +1,10 @@
 [package]
-name = "halftone-gui"
+name = "tramage-gui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Desktop interface for the halftone engine"
+description = "Desktop interface for the tramage engine"
 repository="https://github.com/apanoush/halftone"
 authors= ["aa-p"]
 
@@ -15,11 +15,11 @@ license = false
 eula = false
 
 [[bin]]
-name = "halftone-gui"
+name = "tramage-gui"
 path = "src/main.rs"
 
 [dependencies]
-halftone-core.workspace = true
+tramage-core.workspace = true
 clap.workspace = true
 iced = { workspace = true, features = ["image"] }
 resvg.workspace = true

@@ -4,19 +4,19 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use halftone_core::config;
-use halftone_core::mesh::Mesh;
-use halftone_core::pipeline::{self, Job};
-use halftone_core::render3d::Camera;
-use halftone_core::{
-    AppConfig, ColorMode, Family, HalftoneSettings, PaletteName, PatternStyle, Rgba,
-    SCREEN_REFERENCE, ThemeName,
-};
 use iced::widget::{
     Stack, button, checkbox, column, container, image, mouse_area, pick_list, row, scrollable,
     slider, space, text, text_input,
 };
 use iced::{Alignment, Background, Color, ContentFit, Element, Length, Point, Task, Theme, mouse};
+use tramage_core::config;
+use tramage_core::mesh::Mesh;
+use tramage_core::pipeline::{self, Job};
+use tramage_core::render3d::Camera;
+use tramage_core::{
+    AppConfig, ColorMode, Family, HalftoneSettings, PaletteName, PatternStyle, Rgba,
+    SCREEN_REFERENCE, ThemeName,
+};
 
 use crate::preview::{self, PreviewImage};
 use crate::source::{self, SourceKind};
@@ -262,7 +262,7 @@ pub struct ExportOutcome {
 }
 
 /// The application.
-pub struct Halftone {
+pub struct Tramage {
     config: AppConfig,
     presets: Vec<String>,
     settings: HalftoneSettings,
@@ -304,7 +304,7 @@ pub struct Halftone {
     warnings: Vec<String>,
 }
 
-impl Halftone {
+impl Tramage {
     /// Build the application and start the initial preview, if any.
     pub fn new(initial: Option<PathBuf>) -> (Self, Task<Message>) {
         let mut app = match config::load(None, None) {
@@ -796,8 +796,8 @@ impl Halftone {
             .source_label
             .rsplit_once('.')
             .map(|(stem, _)| stem.to_string())
-            .unwrap_or_else(|| "halftone".to_string());
-        format!("{stem}.halftone.svg")
+            .unwrap_or_else(|| "tramage".to_string());
+        format!("{stem}.tramage.svg")
     }
 
     /// Settings for one export.
@@ -872,7 +872,7 @@ impl Halftone {
         );
 
         row![
-            text("Halftone").size(22),
+            text("Tramage").size(22),
             text(self.source_label.as_str()).size(14),
             space::horizontal(),
             open_image,
@@ -1160,7 +1160,7 @@ impl Halftone {
     }
 }
 
-impl Default for Halftone {
+impl Default for Tramage {
     fn default() -> Self {
         Self::new(None).0
     }
@@ -1210,7 +1210,7 @@ fn dialog_card_style(_theme: &Theme) -> container::Style {
 /// Format a parameter value for its text box, trimming trailing zeros.
 /// Render and rasterize a preview job.
 ///
-/// This is CPU work, so [`Halftone::schedule_preview`] runs it through
+/// This is CPU work, so [`Tramage::schedule_preview`] runs it through
 /// `Task::perform` on the executor thread pool.
 async fn render_preview(job: Job) -> PreviewOutcome {
     match pipeline::render(&job) {
@@ -1358,8 +1358,8 @@ async fn save_svg(default_name: String) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use halftone_core::color::Rgba;
-    use halftone_core::raster::Raster;
+    use tramage_core::color::Rgba;
+    use tramage_core::raster::Raster;
 
     fn solid(value: u8, size: u32) -> Raster {
         let mut raster = Raster::new(size, size);
@@ -1399,7 +1399,7 @@ mod tests {
     }
 
     /// Render the current state synchronously, as the background task would.
-    fn render_now(app: &mut Halftone) {
+    fn render_now(app: &mut Tramage) {
         let source = app.source.clone();
         let settings = app.settings.clone();
         let camera = app.camera.clone();
@@ -1424,13 +1424,13 @@ mod tests {
 
     #[test]
     fn opening_a_path_renders_a_preview() {
-        let path = std::env::temp_dir().join(format!("halftone-open-{}.ppm", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tramage-open-{}.ppm", std::process::id()));
         std::fs::write(
             &path,
             "P3\n2 2\n255\n255 0 0  0 255 0  0 0 255  255 255 255\n",
         )
         .unwrap();
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let image = source::load_image(&path).unwrap();
         app.install_image(&path, Arc::new(image));
         render_now(&mut app);
@@ -1445,7 +1445,7 @@ mod tests {
 
     #[test]
     fn changing_settings_regenerates_preview() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 32));
         let _ = app.update(Message::ParamSlider(Param::CellSize, 8.0));
         render_now(&mut app);
@@ -1456,7 +1456,7 @@ mod tests {
 
     #[test]
     fn selecting_a_preset_updates_settings() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.settings.style, PatternStyle::Lines);
@@ -1466,7 +1466,7 @@ mod tests {
 
     #[test]
     fn selecting_a_palette_updates_settings() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PaletteSelected(PaletteName::GameBoy));
         assert_eq!(app.settings.palette, PaletteName::GameBoy);
@@ -1474,7 +1474,7 @@ mod tests {
 
     #[test]
     fn invalid_color_text_keeps_previous_value() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let before = app.settings.foreground;
         let _ = app.update(Message::ForegroundChanged("nope".to_string()));
         assert_eq!(app.settings.foreground, before);
@@ -1484,7 +1484,7 @@ mod tests {
 
     #[test]
     fn dragging_rotates_only_meshes() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(255, 8));
         let _ = app.update(Message::PreviewPressed);
         assert!(!app.dragging);
@@ -1516,7 +1516,7 @@ mod tests {
 
     #[test]
     fn palette_family_allows_one_pixel_cells() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         let _ = app.update(Message::FamilySelected(Family::Palette));
         let _ = app.update(Message::ParamSlider(Param::CellSize, 0.5));
@@ -1525,7 +1525,7 @@ mod tests {
 
     #[test]
     fn view_builds_for_every_family() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         for family in Family::ALL {
             let _ = app.update(Message::FamilySelected(family));
@@ -1543,7 +1543,7 @@ mod tests {
 
     #[test]
     fn numeric_text_starts_from_settings() {
-        let app = Halftone::from_config(AppConfig::default());
+        let app = Tramage::from_config(AppConfig::default());
         // The default preset resolves to a 6 px cell and a 45 degree screen.
         assert_eq!(app.param_text[Param::CellSize.index()], "6");
         assert_eq!(app.param_text[Param::Angle.index()], "45");
@@ -1551,7 +1551,7 @@ mod tests {
 
     #[test]
     fn typed_numbers_update_settings_and_preview() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 32));
         let _ = app.update(Message::ParamText(Param::CellSize, "8".to_string()));
         assert_eq!(app.settings.cell_size, 8.0);
@@ -1563,7 +1563,7 @@ mod tests {
 
     #[test]
     fn invalid_numbers_keep_the_previous_value() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let before = app.settings.cell_size;
         for text in ["", "abc", "-", "1.2.3"] {
             let _ = app.update(Message::ParamText(Param::CellSize, text.to_string()));
@@ -1573,7 +1573,7 @@ mod tests {
 
     #[test]
     fn typed_numbers_are_snapped_and_clamped() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let _ = app.update(Message::ParamText(Param::CellSize, "12.34".to_string()));
         assert_eq!(app.settings.cell_size, 12.5);
         let _ = app.update(Message::ParamSubmit(Param::CellSize));
@@ -1586,14 +1586,14 @@ mod tests {
 
     #[test]
     fn slider_moves_refresh_the_number_box() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let _ = app.update(Message::ParamSlider(Param::Angle, 30.0));
         assert_eq!(app.param_text[Param::Angle.index()], "30");
     }
 
     #[test]
     fn camera_moves_keep_the_preset_selection() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let _ = app.update(Message::PresetSelected("classic".to_string()));
         let _ = app.update(Message::ParamSlider(Param::RotX, 10.0));
         assert_eq!(app.camera.rotation[0], 10.0);
@@ -1602,7 +1602,7 @@ mod tests {
 
     #[test]
     fn selecting_a_preset_refreshes_numbers_and_keeps_its_name() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.preset_name.as_deref(), Some("ink"));
@@ -1611,7 +1611,7 @@ mod tests {
 
     #[test]
     fn crop_toggle_updates_settings_and_margin() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 32));
         let _ = app.update(Message::CropToggled(true));
         assert!(app.settings.crop);
@@ -1625,7 +1625,7 @@ mod tests {
 
     #[test]
     fn crop_shrinks_the_preview() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(framed(48, 16));
         let _ = app.update(Message::CropToggled(true));
         render_now(&mut app);
@@ -1663,19 +1663,19 @@ mod tests {
     fn config_warnings_are_kept_for_the_footer() {
         let mut config = AppConfig::default();
         config.warnings.push("example warning".to_string());
-        let app = Halftone::from_config(config);
+        let app = Tramage::from_config(config);
         assert_eq!(app.warnings, vec!["example warning".to_string()]);
     }
 
     #[test]
     fn default_theme_is_neutral_dark() {
-        let app = Halftone::from_config(AppConfig::default());
+        let app = Tramage::from_config(AppConfig::default());
         assert_eq!(app.theme(), iced::Theme::Dark);
     }
 
     #[test]
     fn fresh_preview_results_apply() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.fast_in_flight = true;
         app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fresh"));
         assert!(app.preview.is_some());
@@ -1687,7 +1687,7 @@ mod tests {
 
     #[test]
     fn exact_preview_replaces_fast() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.fast_in_flight = true;
         app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
         assert_eq!(app.preview_quality, Some(PreviewQuality::Fast));
@@ -1705,7 +1705,7 @@ mod tests {
 
     #[test]
     fn late_fast_does_not_replace_exact() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.exact_in_flight = true;
         app.finish_preview(
             app.revision,
@@ -1722,7 +1722,7 @@ mod tests {
 
     #[test]
     fn fast_preview_is_marked_until_exact_arrives() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         assert!(!app.preview_is_fast());
         app.fast_in_flight = true;
         app.finish_preview(app.revision, PreviewQuality::Fast, preview_outcome("fast"));
@@ -1738,7 +1738,7 @@ mod tests {
 
     #[test]
     fn redundant_fast_render_does_not_show_busy_label() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.preview_quality = Some(PreviewQuality::Exact);
         app.preview_revision = app.revision;
         app.fast_in_flight = true;
@@ -1747,7 +1747,7 @@ mod tests {
 
     #[test]
     fn stale_preview_results_are_dropped() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.status = "before".to_string();
         let stale = app.revision;
         app.mark_dirty();
@@ -1760,7 +1760,7 @@ mod tests {
 
     #[test]
     fn changes_during_a_render_schedule_one_follow_up() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 32));
         app.mark_dirty();
         let _ = app.schedule_preview();
@@ -1805,7 +1805,7 @@ mod tests {
 
     #[test]
     fn async_image_load_decodes_a_file() {
-        let path = std::env::temp_dir().join(format!("halftone-decode-{}.ppm", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tramage-decode-{}.ppm", std::process::id()));
         std::fs::write(
             &path,
             "P3\n2 2\n255\n255 0 0  0 255 0  0 0 255  255 255 255\n",
@@ -1818,7 +1818,7 @@ mod tests {
 
     #[test]
     fn loaded_image_installs_the_source_and_schedules_a_render() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.loading = true;
         app.load_id = 1;
         let image = source::ImageSource::new(solid(0, 32));
@@ -1837,7 +1837,7 @@ mod tests {
 
     #[test]
     fn stale_loads_are_ignored() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.loading = true;
         app.load_id = 2;
         let image = source::ImageSource::new(solid(0, 32));
@@ -1853,7 +1853,7 @@ mod tests {
 
     #[test]
     fn failed_load_keeps_the_previous_source() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 32));
         app.loading = true;
         app.load_id = 1;
@@ -1869,7 +1869,7 @@ mod tests {
 
     #[test]
     fn busy_label_prioritizes_loading_and_exporting() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.fast_in_flight = true;
         assert_eq!(app.busy_label(), Some("Rendering preview..."));
         app.exact_in_flight = true;
@@ -1888,7 +1888,7 @@ mod tests {
             height: Some(16),
             ..HalftoneSettings::default()
         };
-        let path = std::env::temp_dir().join(format!("halftone-export-{}.svg", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tramage-export-{}.svg", std::process::id()));
         let outcome = iced::futures::executor::block_on(export_svg(
             source,
             settings,
@@ -1904,7 +1904,7 @@ mod tests {
 
     #[test]
     fn export_dialog_opens_with_crop_off() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         let _ = app.update(Message::Export);
         assert!(!app.export_dialog_open);
 
@@ -1922,7 +1922,7 @@ mod tests {
 
     #[test]
     fn export_dialog_confirm_keeps_canvas_settings() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(0, 16));
         let _ = app.update(Message::Export);
         let _ = app.update(Message::ExportDialogCropToggled(true));
@@ -1935,7 +1935,7 @@ mod tests {
 
     #[test]
     fn tight_export_crop_overrides_the_margin() {
-        let mut app = Halftone::from_config(AppConfig::default());
+        let mut app = Tramage::from_config(AppConfig::default());
         app.settings.crop = false;
         app.settings.crop_margin = 7.0;
         let normal = app.export_settings(false);
@@ -1953,7 +1953,7 @@ mod tests {
     fn export_failure_reports_an_error() {
         let source = image_source(solid(0, 16));
         let path =
-            std::env::temp_dir().join(format!("halftone-missing-{}/x.svg", std::process::id()));
+            std::env::temp_dir().join(format!("tramage-missing-{}/x.svg", std::process::id()));
         let outcome = iced::futures::executor::block_on(export_svg(
             source,
             HalftoneSettings::default(),

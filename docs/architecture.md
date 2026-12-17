@@ -127,10 +127,10 @@ Locations are resolved by `config` from lowest to highest precedence:
 
 1. built-in presets,
 2. project defaults in `./defaults/`,
-3. user files from `ProjectDirs` (`~/.config/halftone/` on Linux),
+3. user files from `ProjectDirs` (`~/.config/tramage/` on Linux),
 4. explicit `--config` and `--presets` paths.
 
-`halftone init` writes the project baseline. The audit reports unknown keys and
+`tramage init` writes the project baseline. The audit reports unknown keys and
 keys ignored by the resolved family without failing the load. `save_target`
 selects the user presets file unless an explicit path is given. Program settings
 also carry the GUI theme; `theme::ThemeName` validates the name in core and the

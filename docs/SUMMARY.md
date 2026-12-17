@@ -18,3 +18,4 @@
 - [0011 Two-tier preview](decisions/0011-two-tier-preview.md)
 - [0012 Configuration files and project defaults](decisions/0012-config-files-and-defaults.md)
 - [0013 GUI theme](decisions/0013-gui-theme.md)
+- [0014 Rename to Tramage](decisions/0014-rename-to-tramage.md)

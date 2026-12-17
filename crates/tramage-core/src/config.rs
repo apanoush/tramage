@@ -26,7 +26,7 @@ use crate::theme::ThemeName;
 
 const APP_QUALIFIER: &str = "";
 const APP_ORGANIZATION: &str = "";
-const APP_NAME: &str = "halftone";
+const APP_NAME: &str = "tramage";
 const CONFIG_FILE: &str = "config.toml";
 const PRESETS_FILE: &str = "presets.toml";
 const PROJECT_DIR: &str = "defaults";
@@ -522,7 +522,7 @@ mod tests {
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("halftone-config-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("tramage-config-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
         dir
@@ -725,5 +725,6 @@ mod tests {
             presets.file_name().and_then(|n| n.to_str()),
             Some(PRESETS_FILE)
         );
+        assert!(config.components().any(|c| c.as_os_str() == APP_NAME));
     }
 }

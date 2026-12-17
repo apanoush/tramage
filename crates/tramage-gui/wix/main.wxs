@@ -60,7 +60,7 @@
 
     <Product
         Id='*'
-        Name='halftone-gui'
+        Name='tramage-gui'
         UpgradeCode='3D53AC66-2B7C-484F-9454-0D79BEB331ED'
         Manufacturer='aa-p'
         Language='1033'
@@ -69,7 +69,7 @@
 
         <Package Id='*'
             Keywords='Installer'
-            Description='Desktop interface for the halftone engine'
+            Description='Desktop interface for the tramage engine'
             Manufacturer='aa-p'
             InstallerVersion='450'
             Languages='1033'
@@ -83,11 +83,11 @@
             DowngradeErrorMessage='A newer version of [ProductName] is already installed. Setup will now exit.'/>
 
         <Media Id='1' Cabinet='media1.cab' EmbedCab='yes' DiskPrompt='CD-ROM #1'/>
-        <Property Id='DiskPrompt' Value='halftone-gui Installation'/>
+        <Property Id='DiskPrompt' Value='tramage-gui Installation'/>
 
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='$(var.PlatformProgramFilesFolder)' Name='PFiles'>
-                <Directory Id='APPLICATIONFOLDER' Name='halftone-gui'>
+                <Directory Id='APPLICATIONFOLDER' Name='tramage-gui'>
                     
                     <!--
                       Enabling the license sidecar file in the installer is a four step process:
@@ -123,9 +123,9 @@
                         <Component Id='binary0' Guid='*'>
                             <File
                                 Id='exe0'
-                                Name='halftone-gui.exe'
+                                Name='tramage-gui.exe'
                                 DiskId='1'
-                                Source='$(var.CargoTargetBinDir)\halftone-gui.exe'
+                                Source='$(var.CargoTargetBinDir)\tramage-gui.exe'
                                 KeyPath='yes'/>
                         </Component>
                     </Directory>

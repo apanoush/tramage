@@ -20,7 +20,7 @@ Alacritty imports separate theme files and selects one in `alacritty.toml`.
   `default_preset` lives in `config.toml`; `presets.toml` contains only
   `[presets.*]`.
 - Project defaults live in `./defaults/config.toml` and
-  `./defaults/presets.toml`. `halftone init [--force]` writes them from the
+  `./defaults/presets.toml`. `tramage init [--force]` writes them from the
   built-ins.
 - Precedence: built-in presets, project defaults, user files, explicit
   `--config` / `--presets`. Explicit paths replace the user and project layers
@@ -59,7 +59,7 @@ Alacritty imports separate theme files and selects one in `alacritty.toml`.
 ## Consequences
 
 - Saving a preset cannot disturb program settings.
-- `halftone init` gives every project the same reproducible baseline.
+- `tramage init` gives every project the same reproducible baseline.
 - Stale configs still load and show a warning instead of failing.
 - A user config from an older version is ignored; its presets must be moved to
   `presets.toml` (or recreated) manually.

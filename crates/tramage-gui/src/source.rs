@@ -3,12 +3,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use halftone_core::HalftoneSettings;
-use halftone_core::SCREEN_REFERENCE;
-use halftone_core::mesh::{self, Mesh};
-use halftone_core::pipeline::{Job, Source};
-use halftone_core::raster::Raster;
-use halftone_core::render3d::{self, Camera};
+use tramage_core::HalftoneSettings;
+use tramage_core::SCREEN_REFERENCE;
+use tramage_core::mesh::{self, Mesh};
+use tramage_core::pipeline::{Job, Source};
+use tramage_core::raster::Raster;
+use tramage_core::render3d::{self, Camera};
 
 /// Default canvas for meshes, matching the pipeline.
 pub const MESH_DEFAULT_SIZE: u32 = 1024;
@@ -29,7 +29,7 @@ impl ImageSource {
     /// Wrap a decoded raster, building the cached preview.
     pub fn new(full: Raster) -> Self {
         let (width, height) = fit_within(full.width, full.height, SCREEN_REFERENCE);
-        let preview = halftone_core::image_source::resize(&full, width, height);
+        let preview = tramage_core::image_source::resize(&full, width, height);
         Self { full, preview }
     }
 }
@@ -73,7 +73,7 @@ impl SourceKind {
 
 /// Decode an image file and build its preview cache.
 pub fn load_image(path: &Path) -> Result<ImageSource, String> {
-    halftone_core::image_source::load(path)
+    tramage_core::image_source::load(path)
         .map(ImageSource::new)
         .map_err(|e| e.to_string())
 }
@@ -122,7 +122,7 @@ pub fn build_job(
     let source = match source {
         SourceKind::None => return None,
         SourceKind::Image(image) => {
-            let (width, height) = halftone_core::image_source::resolve_dimensions(
+            let (width, height) = tramage_core::image_source::resolve_dimensions(
                 image.full.width,
                 image.full.height,
                 settings.width,
@@ -131,7 +131,7 @@ pub fn build_job(
             let (width, height, raster) = match preview_max {
                 Some(max) => {
                     let (width, height) = fit_within(width, height, max);
-                    let raster = halftone_core::image_source::resize(&image.preview, width, height);
+                    let raster = tramage_core::image_source::resize(&image.preview, width, height);
                     (width, height, raster)
                 }
                 None => (width, height, image.full.clone()),

@@ -1,4 +1,4 @@
-//! Halftone conversion engine.
+//! Tramage conversion engine.
 //!
 //! The crate is organized as a data pipeline:
 //!

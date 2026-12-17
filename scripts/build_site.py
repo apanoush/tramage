@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the static project site for Halftone into a single output directory.
+"""Build the static project site for Tramage into a single output directory.
 
 The site has three parts:
 
@@ -52,8 +52,8 @@ PLATFORMS = (
 
 # Applications packaged by the release workflow.
 COMPONENTS = (
-    ("halftone-cli", "Command line"),
-    ("halftone-gui", "Desktop app"),
+    ("tramage-cli", "Command line"),
+    ("tramage-gui", "Desktop app"),
 )
 
 # Archive extensions produced by cargo-dist, in display order.
@@ -64,13 +64,13 @@ ARTIFACT_KINDS = (
 )
 
 DESCRIPTION = (
-    "Halftone converts images and 3D OBJ meshes into vector halftone SVG. "
+    "Tramage converts images and 3D OBJ meshes into vector halftone SVG. "
     "Prebuilt binaries for Linux, macOS and Windows."
 )
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build the Halftone project site.")
+    parser = argparse.ArgumentParser(description="Build the Tramage project site.")
     parser.add_argument("--repo", default="apanoush/halftone", help="GitHub owner/repo")
     parser.add_argument(
         "--output", default="site", help="output directory, relative to the repo root"
@@ -83,7 +83,7 @@ def fetch_latest_release(repo: str) -> dict | None:
     url = f"https://api.github.com/repos/{repo}/releases/latest"
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "halftone-site-builder",
+        "User-Agent": "tramage-site-builder",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -270,7 +270,7 @@ def main() -> None:
     (output / "index.html").write_text(
         render_page(
             template,
-            title="Halftone - vector halftone SVG",
+            title="Tramage - vector halftone SVG",
             content=home_content,
             active="home",
         ),
@@ -280,7 +280,7 @@ def main() -> None:
     (output / "downloads.html").write_text(
         render_page(
             template,
-            title="Downloads - Halftone",
+            title="Downloads - Tramage",
             content=downloads_page(release),
             active="downloads",
         ),

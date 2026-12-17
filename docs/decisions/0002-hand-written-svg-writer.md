@@ -2,13 +2,13 @@
 
 ## Context
 
-Halftone output is a bounded set of simple primitives: circles, rectangles,
+Tramage output is a bounded set of simple primitives: circles, rectangles,
 ellipses and polygons, each with a single fill color, grouped per ink layer.
 We want compact, predictable output and full control over number formatting.
 
 ## Decision
 
-Write a small SVG serializer in `halftone-core::svg`. `SvgDoc` holds the canvas
+Write a small SVG serializer in `tramage-core::svg`. `SvgDoc` holds the canvas
 size, an optional background, and a list of `Layer`s; `to_svg` emits XML text
 directly.
 

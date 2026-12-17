@@ -18,8 +18,8 @@ Layer configuration with `directories::ProjectDirs`, from lowest to highest
 precedence:
 
 1. Built-in presets, compiled in.
-2. The user config, `ProjectDirs::from("", "", "halftone").config_dir()/config.toml`
-   (`~/.config/halftone/config.toml` on Linux).
+2. The user config, `ProjectDirs::from("", "", "tramage").config_dir()/config.toml`
+   (`~/.config/tramage/config.toml` on Linux).
 3. The project config, `./config.toml`, when present.
 
 Later layers override earlier ones, including `default_preset` when the later
@@ -43,7 +43,7 @@ missing explicit file is an error.
 
 ## Consequences
 
-- `~/.config/halftone/config.toml` is the natural home for personal presets and
+- `~/.config/tramage/config.toml` is the natural home for personal presets and
   survives moving between projects.
 - The repository's `config.toml` acts as the project layer: running from the
   repo root lets it override personal defaults, which is intended for a sample

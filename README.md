@@ -1,8 +1,8 @@
-# Halftone
+# Tramage
 
 Convert an image or a 3D OBJ mesh into a vector halftone SVG.
 
-Halftone reproduces a picture as a pattern of dots, lines or dither cells. This
+Tramage reproduces a picture as a pattern of dots, lines or dither cells. This
 project turns that pattern into **vector** output (SVG), so the result scales
 without pixelation and can be edited, printed or plotted.
 
@@ -23,7 +23,7 @@ without pixelation and can be edited, printed or plotted.
   (cyan 15, magenta 75, yellow 0, black 45 degrees), or a fixed output palette.
 - **Tone controls**: brightness, contrast, gamma and inversion.
 - **Presets**: shipped with the app, editable in `presets.toml`, and copyable
-  with `halftone init`.
+  with `tramage init`.
 - **Output**: SVG by default; PNG and JPEG when the output path ends in
   `.png`, `.jpg` or `.jpeg`.
 
@@ -31,16 +31,16 @@ without pixelation and can be edited, printed or plotted.
 
 | Crate | Role |
 | --- | --- |
-| `crates/halftone-core` | The engine: sources, halftone algorithms, SVG writer, pipeline |
-| `crates/halftone-cli` | `halftone`, the command line interface |
-| `crates/halftone-gui` | `halftone-gui`, the iced desktop interface |
+| `crates/tramage-core` | The engine: sources, halftone algorithms, SVG writer, pipeline |
+| `crates/tramage-cli` | `tramage`, the command line interface |
+| `crates/tramage-gui` | `tramage-gui`, the iced desktop interface |
 
 See `docs/index.md` for the documentation index and `docs/architecture.md` for the
 design.
 
 The bundled JetBrains Mono Bold font used by Glyph mode is licensed under the
 SIL Open Font License 1.1; see
-`crates/halftone-core/assets/JetBrainsMono-OFL.txt`.
+`crates/tramage-core/assets/JetBrainsMono-OFL.txt`.
 
 ## Build
 
@@ -48,21 +48,21 @@ SIL Open Font License 1.1; see
 cargo build --release
 ```
 
-Binaries are written to `target/release/halftone` and
-`target/release/halftone-gui`.
+Binaries are written to `target/release/tramage` and
+`target/release/tramage-gui`.
 
 ## Platforms
 
-Halftone runs on Linux, Windows and macOS. The engine and CLI have no platform
+Tramage runs on Linux, Windows and macOS. The engine and CLI have no platform
 specific code; the GUI uses iced, which renders with wgpu (Vulkan, Metal or
 DirectX 12) and falls back to the tiny-skia software renderer when no GPU
 adapter is available.
 
 | | Status |
 | --- | --- |
-| Linux | Built and run locally, and covered by CI. Config and presets at `$XDG_CONFIG_HOME/halftone/`. |
-| Windows | Covered by CI. Config and presets at `%APPDATA%\halftone\config\`. |
-| macOS | Covered by CI. Config and presets at `~/Library/Application Support/halftone/`. |
+| Linux | Built and run locally, and covered by CI. Config and presets at `$XDG_CONFIG_HOME/tramage/`. |
+| Windows | Covered by CI. Config and presets at `%APPDATA%\tramage\config\`. |
+| macOS | Covered by CI. Config and presets at `~/Library/Application Support/tramage/`. |
 
 Requirements:
 
@@ -81,25 +81,25 @@ operating systems.
 Convert an image:
 
 ```sh
-halftone image photo.png -o photo.svg --preset classic
+tramage image photo.png -o photo.svg --preset classic
 ```
 
 Convert a mesh and choose a viewing angle:
 
 ```sh
-halftone mesh model.obj -o model.svg --preset engraving --rot 25,35,0 --width 800 --height 800
+tramage mesh model.obj -o model.svg --preset engraving --rot 25,35,0 --width 800 --height 800
 ```
 
 Override any setting on top of a preset:
 
 ```sh
-halftone image photo.png --style circle --cell-size 5 --angle 30 --color-mode cmyk
+tramage image photo.png --style circle --cell-size 5 --angle 30 --color-mode cmyk
 ```
 
 Quantize to a fixed palette and export a PNG:
 
 ```sh
-halftone image photo.png -o photo.png --preset gameboy --color-set pico8 --cell-size 3
+tramage image photo.png -o photo.png --preset gameboy --color-set pico8 --cell-size 3
 ```
 
 PNG and JPEG are selected by the output extension (`.png`, `.jpg`, `.jpeg`);
@@ -108,28 +108,28 @@ anything else writes SVG.
 Manage presets:
 
 ```sh
-halftone preset list
-halftone preset show newsprint
-halftone preset check
-halftone preset save bold --preset classic --cell-size 8 --contrast 1.3
-halftone preset save house --preset classic --project
+tramage preset list
+tramage preset show newsprint
+tramage preset check
+tramage preset save bold --preset classic --cell-size 8 --contrast 1.3
+tramage preset save house --preset classic --project
 ```
 
 Write a project baseline when starting a repository:
 
 ```sh
-halftone init            # defaults/config.toml and defaults/presets.toml
-halftone init --force    # replace an existing baseline
+tramage init            # defaults/config.toml and defaults/presets.toml
+tramage init --force    # replace an existing baseline
 ```
 
-Run `halftone --help` or `halftone image --help` for the full flag list.
+Run `tramage --help` or `tramage image --help` for the full flag list.
 
 ## Desktop interface
 
 ```sh
-cargo run -p halftone-gui
+cargo run -p tramage-gui
 # start with an image already loaded
-cargo run -p halftone-gui -- --open photo.png
+cargo run -p tramage-gui -- --open photo.png
 ```
 
 Without `--open`, the GUI starts empty and the Open image and Open mesh buttons load a source. The left panel holds the settings for the current pattern family; controls that do not affect it are hidden. Every slider has a text box next to it, so values can be typed exactly. The preview first shows a fast 720 px approximation, then replaces it with the exact export SVG rendered at the same size; the footer marks the fast image with `Fast preview`. With an image loaded, scroll over the preview to zoom (up to 8x) and drag to pan. With an OBJ loaded, drag rotates the model instead. `Export SVG` first opens a small dialog with an optional 0-margin tight crop for that export, then writes the full-resolution result. Loading, preview rendering and export run in the background: the footer shows Loading..., Rendering preview..., Rendering exact preview... or Exporting SVG... while they work, and a parameter changed during a render supersedes the result that finishes later.
@@ -142,13 +142,13 @@ precedence:
 1. Built-in presets, compiled into the tool.
 2. Project defaults in `./defaults/`: `config.toml` and `presets.toml`.
 3. User settings:
-   - Linux: `$XDG_CONFIG_HOME/halftone/`, usually `~/.config/halftone/`
-   - macOS: `~/Library/Application Support/halftone/`
-   - Windows: `%APPDATA%\halftone\config\`
+   - Linux: `$XDG_CONFIG_HOME/tramage/`, usually `~/.config/tramage/`
+   - macOS: `~/Library/Application Support/tramage/`
+   - Windows: `%APPDATA%\tramage\config\`
 4. Explicit `--config PATH` and `--presets PATH`.
 
 Later layers win, so personal settings override the project defaults. Run
-`halftone init` to write a `defaults/` baseline from the built-ins; use
+`tramage init` to write a `defaults/` baseline from the built-ins; use
 `--force` to replace an existing one. A preset is a patch over the built-in
 defaults, so it only lists what differs:
 
@@ -163,7 +163,7 @@ foreground = "#1b4f9c"
 
 The family is implied by `style` and is not stored. The Palette family's output
 palette is `color_set` (`ink`, `mono`, `game-boy`, `cga`, `pico8`, `auto`). The
-old `palette` key is not accepted; `halftone preset check` reports stale keys
+old `palette` key is not accepted; `tramage preset check` reports stale keys
 and fields ignored by the preset's family.
 
 Program settings live in `config.toml`:
@@ -188,11 +188,11 @@ Set `crop = true` (optionally with `crop_margin = 8.0`) on a preset to trim the 
 
 Colors are hex strings (`#rrggbb` or `#rrggbbaa`, and `none` for transparent).
 
-- `halftone init [--force] [--dir defaults]` writes a project baseline.
-- `halftone preset path` prints all locations and the save target.
-- `halftone preset save NAME` writes to the user `presets.toml`; add
+- `tramage init [--force] [--dir defaults]` writes a project baseline.
+- `tramage preset path` prints all locations and the save target.
+- `tramage preset save NAME` writes to the user `presets.toml`; add
   `--project` to write to `./defaults/presets.toml`.
-- `halftone preset check` reports unknown keys and keys ignored by the family.
+- `tramage preset check` reports unknown keys and keys ignored by the family.
 - `--config PATH` and `--presets PATH` replace the user and project layers for
   that category. A missing explicit file is an error.
 
