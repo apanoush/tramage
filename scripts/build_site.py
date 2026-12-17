@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Build the static project site for Tramage into a single output directory.
 
-The site has three parts:
+The site has two parts:
 
 - ``index.html``: the repository README rendered from Markdown.
 - ``downloads.html``: assets of the latest GitHub release, fetched at build time.
-- ``docs/``: mdBook documentation built from ``docs/``.
 
 Run from anywhere::
 
@@ -23,9 +22,7 @@ import argparse
 import html
 import json
 import os
-import re
 import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -110,19 +107,8 @@ def human_size(size: int) -> str:
     return f"{value:.1f} GB"
 
 
-def rewrite_doc_links(text: str) -> str:
-    """Point Markdown links into ``docs/`` at the built HTML."""
-    pattern = re.compile(r"\]\(doc(?:s)?/([^)\s]+?)\.md(#[^)\s]*)?")
-
-    def replace(match: re.Match[str]) -> str:
-        return f"](docs/{match.group(1)}.html{match.group(2) or ''})"
-
-    return pattern.sub(replace, text)
-
-
 def render_markdown(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
-    text = rewrite_doc_links(text)
     return markdown.markdown(text, extensions=["extra", "toc", "sane_lists"])
 
 
@@ -238,7 +224,6 @@ def render_page(template: str, *, title: str, content: str, active: str) -> str:
         "{{ROOT}}": "",
         "{{HOME_CURRENT}}": current("home"),
         "{{DOWNLOADS_CURRENT}}": current("downloads"),
-        "{{DOCS_CURRENT}}": current("docs"),
         "{{CONTENT}}": content,
     }
     for token, value in replacements.items():
@@ -251,9 +236,6 @@ def main() -> None:
     output = (REPO_ROOT / args.output).resolve()
     if REPO_ROOT != output and REPO_ROOT not in output.parents:
         raise SystemExit(f"Refusing to write outside the repository: {output}")
-    if shutil.which("mdbook") is None:
-        raise SystemExit("mdbook is required. Install with: cargo install mdbook")
-
     template = (REPO_ROOT / "website" / "template.html").read_text(encoding="utf-8")
 
     release = fetch_latest_release(args.repo)
@@ -261,8 +243,6 @@ def main() -> None:
     if output.exists():
         shutil.rmtree(output)
     (output / "assets").mkdir(parents=True)
-
-    subprocess.run(["mdbook", "build"], cwd=REPO_ROOT, check=True)
 
     home_content = insert_downloads_highlight(
         render_markdown(REPO_ROOT / "README.md"), release

@@ -29,11 +29,6 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r website/requirements.txt
 
-      - name: Install mdBook
-        uses: peaceiris/actions-mdbook@v2
-        with:
-          mdbook-version: "0.5.4"
-
       - name: Build site
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
