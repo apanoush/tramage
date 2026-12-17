@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tramage_core::config;
 use tramage_core::export::{self, Format};
-use tramage_core::output;
+use tramage_core::output_name;
 use tramage_core::pipeline::{self, Job, RenderOutput};
 use tramage_core::render3d::Camera;
 use tramage_core::{
@@ -661,7 +661,7 @@ fn finish(
 fn output_path(input: &Path, output: Option<&Path>) -> PathBuf {
     output
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| output::default_svg_path(input))
+        .unwrap_or_else(|| output_name::default_svg_path(input))
 }
 
 fn parse_vec3(raw: &str) -> Result<[f32; 3]> {

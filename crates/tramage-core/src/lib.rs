@@ -13,7 +13,7 @@ pub mod error;
 pub mod halftone;
 pub mod image_source;
 pub mod mesh;
-pub mod output;
+pub mod output_name;
 pub mod palette;
 pub mod preset;
 pub mod raster;

@@ -11,7 +11,7 @@ use iced::widget::{
 use iced::{Alignment, Background, Color, ContentFit, Element, Length, Point, Task, Theme, mouse};
 use tramage_core::config;
 use tramage_core::mesh::Mesh;
-use tramage_core::output;
+use tramage_core::output_name;
 use tramage_core::pipeline::{self, Job};
 use tramage_core::render3d::Camera;
 use tramage_core::{
@@ -20,7 +20,7 @@ use tramage_core::{
 };
 
 use crate::preview::{self, PreviewImage};
-use crate::source::{self, SourceKind};
+use crate::source::{self, LoadedSource};
 
 /// Longest side of the preview canvas, in pixels.
 ///
@@ -204,7 +204,7 @@ pub enum Message {
     OpenMesh,
     ImageChosen(Option<PathBuf>),
     MeshChosen(Option<PathBuf>),
-    ImageLoaded(u64, PathBuf, Result<Arc<source::ImageSource>, String>),
+    ImageLoaded(u64, PathBuf, Result<Arc<source::LoadedImage>, String>),
     MeshLoaded(u64, PathBuf, Result<Mesh, String>),
     Export,
     ExportChosen(Option<PathBuf>, bool),
@@ -269,7 +269,7 @@ pub struct Tramage {
     settings: HalftoneSettings,
     theme: iced::Theme,
     camera: Camera,
-    source: SourceKind,
+    source: LoadedSource,
     source_label: String,
     preview: Option<PreviewImage>,
     /// Bumped by every change that invalidates the preview.
@@ -353,8 +353,8 @@ impl Tramage {
     }
 
     /// Install a decoded image, replacing any current source.
-    fn install_image(&mut self, path: &Path, image: Arc<source::ImageSource>) {
-        self.source = SourceKind::image(image);
+    fn install_image(&mut self, path: &Path, image: Arc<source::LoadedImage>) {
+        self.source = LoadedSource::image(image);
         self.source_label = file_label(path);
         self.sync_text_fields();
         self.error = None;
@@ -363,7 +363,7 @@ impl Tramage {
 
     /// Install a loaded mesh, replacing any current source.
     fn install_mesh(&mut self, path: &Path, mesh: Mesh) {
-        self.source = SourceKind::mesh(mesh);
+        self.source = LoadedSource::mesh(mesh);
         self.source_label = file_label(path);
         self.sync_text_fields();
         self.error = None;
@@ -391,7 +391,7 @@ impl Tramage {
             settings,
             theme,
             camera,
-            source: SourceKind::None,
+            source: LoadedSource::None,
             source_label: String::from("no source"),
             preview: None,
             revision: 0,
@@ -793,7 +793,7 @@ impl Tramage {
     }
 
     fn export_name(&self) -> String {
-        output::default_svg_file_name(Path::new(&self.source_label))
+        output_name::default_svg_file_name(Path::new(&self.source_label))
     }
 
     /// Settings for one export.
@@ -1226,7 +1226,7 @@ async fn render_preview(job: Job) -> PreviewOutcome {
 }
 
 /// Decode an image and build its preview cache off the UI thread.
-async fn decode_image(path: PathBuf) -> Result<Arc<source::ImageSource>, String> {
+async fn decode_image(path: PathBuf) -> Result<Arc<source::LoadedImage>, String> {
     source::load_image(&path).map(Arc::new)
 }
 
@@ -1237,7 +1237,7 @@ async fn decode_mesh(path: PathBuf) -> Result<Mesh, String> {
 
 /// Render at full resolution and write the SVG off the UI thread.
 async fn export_svg(
-    source: SourceKind,
+    source: LoadedSource,
     settings: HalftoneSettings,
     camera: Camera,
     path: PathBuf,
@@ -1366,8 +1366,8 @@ mod tests {
         raster
     }
 
-    fn image_source(raster: Raster) -> SourceKind {
-        SourceKind::image(Arc::new(source::ImageSource::new(raster)))
+    fn loaded_source(raster: Raster) -> LoadedSource {
+        LoadedSource::image(Arc::new(source::LoadedImage::new(raster)))
     }
 
     /// A white canvas with a black square in the middle.
@@ -1441,7 +1441,7 @@ mod tests {
     #[test]
     fn changing_settings_regenerates_preview() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 32));
+        app.source = loaded_source(solid(0, 32));
         let _ = app.update(Message::ParamSlider(Param::CellSize, 8.0));
         render_now(&mut app);
         assert!(app.preview.is_some());
@@ -1452,7 +1452,7 @@ mod tests {
     #[test]
     fn selecting_a_preset_updates_settings() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(120, 32));
+        app.source = loaded_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.settings.style, PatternStyle::Lines);
         render_now(&mut app);
@@ -1462,7 +1462,7 @@ mod tests {
     #[test]
     fn selecting_a_color_set_updates_settings() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(120, 32));
+        app.source = loaded_source(solid(120, 32));
         let _ = app.update(Message::ColorSetSelected(ColorSet::GameBoy));
         assert_eq!(app.settings.color_set, ColorSet::GameBoy);
     }
@@ -1480,7 +1480,7 @@ mod tests {
     #[test]
     fn dragging_rotates_only_meshes() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(255, 8));
+        app.source = loaded_source(solid(255, 8));
         let _ = app.update(Message::PreviewPressed);
         assert!(!app.dragging);
     }
@@ -1512,7 +1512,7 @@ mod tests {
     #[test]
     fn palette_family_allows_one_pixel_cells() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(120, 32));
+        app.source = loaded_source(solid(120, 32));
         let _ = app.update(Message::FamilySelected(Family::Palette));
         let _ = app.update(Message::ParamSlider(Param::CellSize, 0.5));
         assert_eq!(app.settings.cell_size, 1.0);
@@ -1521,7 +1521,7 @@ mod tests {
     #[test]
     fn view_builds_for_every_family() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(120, 32));
+        app.source = loaded_source(solid(120, 32));
         for family in Family::ALL {
             let _ = app.update(Message::FamilySelected(family));
             let _ = app.view();
@@ -1547,7 +1547,7 @@ mod tests {
     #[test]
     fn typed_numbers_update_settings_and_preview() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 32));
+        app.source = loaded_source(solid(0, 32));
         let _ = app.update(Message::ParamText(Param::CellSize, "8".to_string()));
         assert_eq!(app.settings.cell_size, 8.0);
         assert_eq!(app.param_text[Param::CellSize.index()], "8");
@@ -1598,7 +1598,7 @@ mod tests {
     #[test]
     fn selecting_a_preset_refreshes_numbers_and_keeps_its_name() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(120, 32));
+        app.source = loaded_source(solid(120, 32));
         let _ = app.update(Message::PresetSelected("ink".to_string()));
         assert_eq!(app.preset_name.as_deref(), Some("ink"));
         assert_eq!(app.param_text[Param::CellSize.index()], "6");
@@ -1607,7 +1607,7 @@ mod tests {
     #[test]
     fn crop_toggle_updates_settings_and_margin() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 32));
+        app.source = loaded_source(solid(0, 32));
         let _ = app.update(Message::CropToggled(true));
         assert!(app.settings.crop);
         assert!(app.preset_name.is_none());
@@ -1621,7 +1621,7 @@ mod tests {
     #[test]
     fn crop_shrinks_the_preview() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(framed(48, 16));
+        app.source = loaded_source(framed(48, 16));
         let _ = app.update(Message::CropToggled(true));
         render_now(&mut app);
         let dims = app.status.split(' ').next().unwrap();
@@ -1632,7 +1632,7 @@ mod tests {
 
     #[test]
     fn async_preview_renders_an_image() {
-        let source = image_source(solid(0, 32));
+        let source = loaded_source(solid(0, 32));
         let job = source::build_job(
             &source,
             &HalftoneSettings::default(),
@@ -1756,7 +1756,7 @@ mod tests {
     #[test]
     fn changes_during_a_render_schedule_one_follow_up() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 32));
+        app.source = loaded_source(solid(0, 32));
         app.mark_dirty();
         let _ = app.schedule_preview();
         assert!(app.fast_in_flight);
@@ -1816,7 +1816,7 @@ mod tests {
         let mut app = Tramage::from_config(AppConfig::default());
         app.loading = true;
         app.load_id = 1;
-        let image = source::ImageSource::new(solid(0, 32));
+        let image = source::LoadedImage::new(solid(0, 32));
         let _ = app.update(Message::ImageLoaded(
             1,
             PathBuf::from("photo.png"),
@@ -1835,7 +1835,7 @@ mod tests {
         let mut app = Tramage::from_config(AppConfig::default());
         app.loading = true;
         app.load_id = 2;
-        let image = source::ImageSource::new(solid(0, 32));
+        let image = source::LoadedImage::new(solid(0, 32));
         let _ = app.update(Message::ImageLoaded(
             1,
             PathBuf::from("old.png"),
@@ -1849,7 +1849,7 @@ mod tests {
     #[test]
     fn failed_load_keeps_the_previous_source() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 32));
+        app.source = loaded_source(solid(0, 32));
         app.loading = true;
         app.load_id = 1;
         let _ = app.update(Message::ImageLoaded(
@@ -1877,7 +1877,7 @@ mod tests {
 
     #[test]
     fn async_export_writes_an_svg() {
-        let source = image_source(solid(0, 16));
+        let source = loaded_source(solid(0, 16));
         let settings = HalftoneSettings {
             width: Some(16),
             height: Some(16),
@@ -1903,7 +1903,7 @@ mod tests {
         let _ = app.update(Message::Export);
         assert!(!app.export_dialog_open);
 
-        app.source = image_source(solid(0, 16));
+        app.source = loaded_source(solid(0, 16));
         let _ = app.update(Message::ExportDialogCropToggled(true));
         let _ = app.update(Message::Export);
         assert!(app.export_dialog_open);
@@ -1918,7 +1918,7 @@ mod tests {
     #[test]
     fn export_dialog_confirm_keeps_canvas_settings() {
         let mut app = Tramage::from_config(AppConfig::default());
-        app.source = image_source(solid(0, 16));
+        app.source = loaded_source(solid(0, 16));
         let _ = app.update(Message::Export);
         let _ = app.update(Message::ExportDialogCropToggled(true));
         // The returned save task is not run, so no native dialog appears.
@@ -1953,7 +1953,7 @@ mod tests {
 
     #[test]
     fn export_failure_reports_an_error() {
-        let source = image_source(solid(0, 16));
+        let source = loaded_source(solid(0, 16));
         let path =
             std::env::temp_dir().join(format!("tramage-missing-{}/x.svg", std::process::id()));
         let outcome = iced::futures::executor::block_on(export_svg(

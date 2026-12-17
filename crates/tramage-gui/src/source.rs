@@ -18,14 +18,14 @@ pub const MESH_DEFAULT_SIZE: u32 = 1024;
 /// Downscaling a large source with Lanczos is expensive, so it happens once at
 /// load time instead of on every parameter change.
 #[derive(Debug)]
-pub struct ImageSource {
+pub struct LoadedImage {
     /// Full-resolution pixels used for exports.
     pub full: Raster,
     /// Pixels fitted to the preview reference, used for interactive renders.
     pub preview: Raster,
 }
 
-impl ImageSource {
+impl LoadedImage {
     /// Wrap a decoded raster, building the cached preview.
     pub fn new(full: Raster) -> Self {
         let (width, height) = fit_within(full.width, full.height, SCREEN_REFERENCE);
@@ -36,15 +36,15 @@ impl ImageSource {
 
 /// The loaded input, kept in memory so settings changes never re-read files.
 #[derive(Clone)]
-pub enum SourceKind {
+pub enum LoadedSource {
     None,
-    Image(Arc<ImageSource>),
+    Image(Arc<LoadedImage>),
     Mesh(Arc<Mesh>),
 }
 
-impl SourceKind {
+impl LoadedSource {
     /// Wrap a decoded image.
-    pub fn image(source: Arc<ImageSource>) -> Self {
+    pub fn image(source: Arc<LoadedImage>) -> Self {
         Self::Image(source)
     }
 
@@ -72,9 +72,9 @@ impl SourceKind {
 }
 
 /// Decode an image file and build its preview cache.
-pub fn load_image(path: &Path) -> Result<ImageSource, String> {
+pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
     tramage_core::image_source::load(path)
-        .map(ImageSource::new)
+        .map(LoadedImage::new)
         .map_err(|e| e.to_string())
 }
 
@@ -113,15 +113,15 @@ pub fn mesh_dimensions(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
 /// `preview_max` caps the canvas for interactive previews; `None` renders at
 /// the export resolution.
 pub fn build_job(
-    source: &SourceKind,
+    source: &LoadedSource,
     settings: &HalftoneSettings,
     camera: &Camera,
     preview_max: Option<u32>,
 ) -> Option<Job> {
     let mut settings = settings.clone();
     let source = match source {
-        SourceKind::None => return None,
-        SourceKind::Image(image) => {
+        LoadedSource::None => return None,
+        LoadedSource::Image(image) => {
             let (width, height) = tramage_core::image_source::resolve_dimensions(
                 image.full.width,
                 image.full.height,
@@ -140,7 +140,7 @@ pub fn build_job(
             settings.height = Some(height);
             Source::Raster(raster)
         }
-        SourceKind::Mesh(mesh) => {
+        LoadedSource::Mesh(mesh) => {
             let (width, height) = mesh_dimensions(settings.width, settings.height);
             let (width, height) = match preview_max {
                 Some(max) => fit_within(width, height, max),
@@ -162,8 +162,8 @@ pub fn build_job(
 mod tests {
     use super::*;
 
-    fn image(width: u32, height: u32) -> SourceKind {
-        SourceKind::image(Arc::new(ImageSource::new(Raster::new(width, height))))
+    fn image(width: u32, height: u32) -> LoadedSource {
+        LoadedSource::image(Arc::new(LoadedImage::new(Raster::new(width, height))))
     }
 
     fn image_settings() -> HalftoneSettings {
@@ -176,14 +176,14 @@ mod tests {
 
     #[test]
     fn preview_cache_is_fitted_to_the_reference() {
-        let source = ImageSource::new(Raster::new(1440, 1080));
+        let source = LoadedImage::new(Raster::new(1440, 1080));
         assert_eq!((source.full.width, source.full.height), (1440, 1080));
         assert_eq!((source.preview.width, source.preview.height), (720, 540));
     }
 
     #[test]
     fn small_sources_are_not_upscaled_in_the_cache() {
-        let source = ImageSource::new(Raster::new(400, 200));
+        let source = LoadedImage::new(Raster::new(400, 200));
         assert_eq!((source.preview.width, source.preview.height), (400, 200));
     }
 
@@ -221,7 +221,7 @@ mod tests {
         }
         // The full-resolution pixels are preserved for exports.
         match &source {
-            SourceKind::Image(image) => {
+            LoadedSource::Image(image) => {
                 assert_eq!((image.full.width, image.full.height), (2500, 1500));
             }
             _ => unreachable!(),

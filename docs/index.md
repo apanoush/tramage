@@ -30,7 +30,7 @@ The engine. One module per concern:
 | `shape` | Vector primitives (`Shape`, `Layer`, `Mark`) |
 | `svg` | SVG document and writer |
 | `export` | PNG/JPEG export, behind the `raster` feature |
-| `output` | Default export file naming shared by the CLI and GUI |
+| `output_name` | Default export file naming shared by the CLI and GUI |
 | `pipeline` | End-to-end render entry point |
 
 ### tramage
