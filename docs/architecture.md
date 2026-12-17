@@ -109,6 +109,8 @@ circles are emitted as rotated polygons.
 
 `export` rasterizes the same SVG string with resvg and encodes PNG or JPEG. It is behind the `raster` feature so library users that only need SVG do not pull in resvg. The CLI selects the format from the output extension; JPEG is composited over the background because it has no alpha channel.
 
+The `output` module owns the default `<stem>.tramage.svg` export name used by the CLI and GUI. The tight-crop export rule lives on `HalftoneSettings::with_tight_crop`, so both front ends can request a zero-margin ink crop without mutating their stored settings.
+
 ## Configuration
 
 `AppConfig` holds the resolved default preset, a map of `SettingsPatch` and any

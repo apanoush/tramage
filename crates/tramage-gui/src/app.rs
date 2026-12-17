@@ -11,6 +11,7 @@ use iced::widget::{
 use iced::{Alignment, Background, Color, ContentFit, Element, Length, Point, Task, Theme, mouse};
 use tramage_core::config;
 use tramage_core::mesh::Mesh;
+use tramage_core::output;
 use tramage_core::pipeline::{self, Job};
 use tramage_core::render3d::Camera;
 use tramage_core::{
@@ -792,12 +793,7 @@ impl Tramage {
     }
 
     fn export_name(&self) -> String {
-        let stem = self
-            .source_label
-            .rsplit_once('.')
-            .map(|(stem, _)| stem.to_string())
-            .unwrap_or_else(|| "tramage".to_string());
-        format!("{stem}.tramage.svg")
+        output::default_svg_file_name(Path::new(&self.source_label))
     }
 
     /// Settings for one export.
@@ -805,12 +801,11 @@ impl Tramage {
     /// The export dialog's tight crop overrides the canvas crop with a zero
     /// margin for that export only; the app settings are left untouched.
     fn export_settings(&self, tight_crop: bool) -> HalftoneSettings {
-        let mut settings = self.settings.clone();
         if tight_crop {
-            settings.crop = true;
-            settings.crop_margin = 0.0;
+            self.settings.with_tight_crop()
+        } else {
+            self.settings.clone()
         }
-        settings
     }
 
     pub fn view(&self) -> Element<'_, Message> {
@@ -1931,6 +1926,13 @@ mod tests {
         assert!(!app.export_dialog_open);
         assert!(!app.settings.crop);
         assert_eq!(app.settings.crop_margin, 0.0);
+    }
+
+    #[test]
+    fn export_name_uses_the_source_stem() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.source_label = "photo.png".to_string();
+        assert_eq!(app.export_name(), "photo.tramage.svg");
     }
 
     #[test]

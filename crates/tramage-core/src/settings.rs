@@ -392,6 +392,17 @@ impl HalftoneSettings {
         Ok(())
     }
 
+    /// Return a copy cropped tightly to the ink bounding box.
+    ///
+    /// Used by export paths that trim away empty margins for one export
+    /// without changing the stored canvas settings.
+    pub fn with_tight_crop(&self) -> Self {
+        let mut settings = self.clone();
+        settings.crop = true;
+        settings.crop_margin = 0.0;
+        settings
+    }
+
     /// A patch containing every field, used when persisting a preset.
     ///
     /// Only fields that the resolved family actually uses are included, so a
@@ -553,6 +564,22 @@ mod tests {
             ..HalftoneSettings::default()
         };
         assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn tight_crop_overrides_crop_with_zero_margin() {
+        let base = HalftoneSettings {
+            crop: false,
+            crop_margin: 7.0,
+            cell_size: 4.0,
+            ..HalftoneSettings::default()
+        };
+        let tight = base.with_tight_crop();
+        assert!(tight.crop);
+        assert_eq!(tight.crop_margin, 0.0);
+        assert_eq!(tight.cell_size, 4.0);
+        assert!(!base.crop);
+        assert_eq!(base.crop_margin, 7.0);
     }
 
     #[test]
