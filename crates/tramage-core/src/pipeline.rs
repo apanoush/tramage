@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::halftone::{self, PatternOptions};
 use crate::image_source;
 use crate::mesh;
-use crate::palette::PaletteName;
+use crate::palette::ColorSet;
 use crate::raster::Raster;
 use crate::render3d::{self, Camera};
 use crate::settings::{ColorMode, Family, HalftoneSettings, SCREEN_REFERENCE};
@@ -151,9 +151,9 @@ pub fn build_layers(raster: &Raster, settings: &HalftoneSettings, tone: &Tone) -
 
     // A Palette style with a real palette quantizes cell colors. Ink keeps the
     // older coverage-based behavior for the same styles.
-    if settings.style.family() == Family::Palette && settings.palette != PaletteName::Ink {
+    if settings.style.family() == Family::Palette && settings.color_set != ColorSet::Ink {
         let marks =
-            halftone::quantize::render(settings.style, raster, tone, opts, settings.palette);
+            halftone::quantize::render(settings.style, raster, tone, opts, settings.color_set);
         return layers_from_marks(marks);
     }
 
@@ -339,7 +339,7 @@ mod tests {
     fn palette_render_groups_marks_into_color_layers() {
         let mut j = job(solid(128, 16));
         j.settings.style = crate::settings::PatternStyle::Ordered;
-        j.settings.palette = PaletteName::Mono;
+        j.settings.color_set = ColorSet::Mono;
         let result = render(&j).unwrap();
         assert!(result.svg.contains("id=\"ink-000000\""), "{}", result.svg);
         assert!(result.svg.contains("id=\"ink-ffffff\""), "{}", result.svg);

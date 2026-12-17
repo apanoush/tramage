@@ -15,8 +15,8 @@ use tramage_core::output;
 use tramage_core::pipeline::{self, Job};
 use tramage_core::render3d::Camera;
 use tramage_core::{
-    AppConfig, ColorMode, Family, HalftoneSettings, PaletteName, PatternStyle, Rgba,
-    SCREEN_REFERENCE, ThemeName,
+    AppConfig, ColorMode, ColorSet, Family, HalftoneSettings, PatternStyle, Rgba, SCREEN_REFERENCE,
+    ThemeName,
 };
 
 use crate::preview::{self, PreviewImage};
@@ -30,13 +30,13 @@ const PREVIEW_MAX: u32 = SCREEN_REFERENCE;
 
 /// Families offered in the UI.
 const FAMILIES: [Family; 3] = Family::ALL;
-const PALETTES: [PaletteName; 6] = [
-    PaletteName::Ink,
-    PaletteName::Mono,
-    PaletteName::GameBoy,
-    PaletteName::Cga,
-    PaletteName::Pico8,
-    PaletteName::Auto,
+const COLOR_SETS: [ColorSet; 6] = [
+    ColorSet::Ink,
+    ColorSet::Mono,
+    ColorSet::GameBoy,
+    ColorSet::Cga,
+    ColorSet::Pico8,
+    ColorSet::Auto,
 ];
 const COLOR_MODES: [ColorMode; 2] = [ColorMode::Mono, ColorMode::Cmyk];
 const BAYER_SIZES: [u8; 2] = [4, 8];
@@ -218,7 +218,7 @@ pub enum Message {
     SavePreset,
 
     FamilySelected(Family),
-    PaletteSelected(PaletteName),
+    ColorSetSelected(ColorSet),
     StyleSelected(PatternStyle),
     ColorModeSelected(ColorMode),
     BayerSizeSelected(u8),
@@ -524,7 +524,7 @@ impl Tramage {
             Message::SavePreset => self.save_preset(),
 
             Message::FamilySelected(value) => self.edit(|s| s.style = value.default_style()),
-            Message::PaletteSelected(value) => self.edit(|s| s.palette = value),
+            Message::ColorSetSelected(value) => self.edit(|s| s.color_set = value),
             Message::StyleSelected(value) => self.edit(|s| s.style = value),
             Message::ColorModeSelected(value) => self.edit(|s| s.color_mode = value),
             Message::BayerSizeSelected(value) => self.edit(|s| s.bayer_size = value),
@@ -981,14 +981,14 @@ impl Tramage {
             pattern = pattern.push(labeled(
                 "Color set",
                 pick_list(
-                    &PALETTES[..],
-                    Some(self.settings.palette),
-                    Message::PaletteSelected,
+                    &COLOR_SETS[..],
+                    Some(self.settings.color_set),
+                    Message::ColorSetSelected,
                 )
                 .width(Length::Fill),
             ));
         }
-        if self.settings.palette == PaletteName::Ink {
+        if self.settings.color_set == ColorSet::Ink {
             pattern = pattern.push(labeled(
                 "Color mode",
                 pick_list(
@@ -1460,11 +1460,11 @@ mod tests {
     }
 
     #[test]
-    fn selecting_a_palette_updates_settings() {
+    fn selecting_a_color_set_updates_settings() {
         let mut app = Tramage::from_config(AppConfig::default());
         app.source = image_source(solid(120, 32));
-        let _ = app.update(Message::PaletteSelected(PaletteName::GameBoy));
-        assert_eq!(app.settings.palette, PaletteName::GameBoy);
+        let _ = app.update(Message::ColorSetSelected(ColorSet::GameBoy));
+        assert_eq!(app.settings.color_set, ColorSet::GameBoy);
     }
 
     #[test]

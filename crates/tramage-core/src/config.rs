@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use toml::Value;
 
 use crate::error::{Error, Result};
-use crate::palette::PaletteName;
+use crate::palette::ColorSet;
 use crate::preset::{AppConfig, builtin_presets};
 use crate::settings::{Family, HalftoneSettings, PatternStyle, SettingsPatch};
 use crate::theme::ThemeName;
@@ -493,7 +493,7 @@ fn audit_patch(path: &Path, name: &str, patch: &toml::Table, warnings: &mut Vec<
             if settings.style != PatternStyle::Ordered && has("bayer_size") {
                 warn("`bayer_size` only applies to Ordered");
             }
-            if settings.palette != PaletteName::Ink {
+            if settings.color_set != ColorSet::Ink {
                 if has("color_mode") {
                     warn("`color_mode` is ignored when a color set is selected");
                 }
@@ -637,7 +637,7 @@ mod tests {
              [presets.old]\nstyle = \"ordered\"\npalette = \"game-boy\"\n",
         );
         let config = load_from_paths(None, Some(&presets), None, None).unwrap();
-        assert_eq!(config.resolve("ok").unwrap().palette, PaletteName::GameBoy);
+        assert_eq!(config.resolve("ok").unwrap().color_set, ColorSet::GameBoy);
         assert!(
             config
                 .warnings

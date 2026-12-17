@@ -11,11 +11,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::Rgba;
 
-/// A fixed output palette, or `Ink` for the per-ink layers.
+/// The output color set for the Palette family.
+///
+/// [`Self::Ink`] renders with the mono or CMYK ink layers instead of a fixed
+/// palette; [`Self::Auto`] derives a palette from the source.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum PaletteName {
-    /// Do not quantize: use the mono or CMYK ink layers.
+pub enum ColorSet {
+    /// Render with the mono or CMYK ink layers instead of a fixed palette.
     #[default]
     Ink,
     /// Black and white.
@@ -31,7 +34,7 @@ pub enum PaletteName {
     Auto,
 }
 
-impl PaletteName {
+impl ColorSet {
     /// Every palette, in display order.
     pub const ALL: [Self; 5] = [
         Self::Mono,
@@ -59,7 +62,7 @@ impl PaletteName {
     }
 }
 
-impl FromStr for PaletteName {
+impl FromStr for ColorSet {
     type Err = String;
 
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
@@ -75,7 +78,7 @@ impl FromStr for PaletteName {
     }
 }
 
-impl fmt::Display for PaletteName {
+impl fmt::Display for ColorSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Ink => "ink",
@@ -95,9 +98,9 @@ pub struct Quantizer {
 }
 
 impl Quantizer {
-    /// Build a quantizer for `name`, or `None` for [`PaletteName::Ink`] and
-    /// [`PaletteName::Auto`], which do not carry a fixed color list.
-    pub fn new(name: PaletteName) -> Option<Self> {
+    /// Build a quantizer for `name`, or `None` for [`ColorSet::Ink`] and
+    /// [`ColorSet::Auto`], which do not carry a fixed color list.
+    pub fn new(name: ColorSet) -> Option<Self> {
         let colors = name.colors();
         if colors.is_empty() {
             return None;
@@ -267,15 +270,15 @@ mod tests {
 
     #[test]
     fn ink_and_auto_have_no_quantizer() {
-        assert!(Quantizer::new(PaletteName::Ink).is_none());
-        assert!(Quantizer::new(PaletteName::Auto).is_none());
-        assert!(!PaletteName::Auto.is_fixed());
-        assert!(PaletteName::GameBoy.is_fixed());
+        assert!(Quantizer::new(ColorSet::Ink).is_none());
+        assert!(Quantizer::new(ColorSet::Auto).is_none());
+        assert!(!ColorSet::Auto.is_fixed());
+        assert!(ColorSet::GameBoy.is_fixed());
     }
 
     #[test]
     fn every_fixed_palette_is_non_empty() {
-        for name in PaletteName::ALL.into_iter().filter(|n| n.is_fixed()) {
+        for name in ColorSet::ALL.into_iter().filter(|n| n.is_fixed()) {
             let quantizer = Quantizer::new(name).expect("built-in palette");
             assert!(!quantizer.is_empty(), "{name}");
             assert_eq!(quantizer.len(), name.colors().len());
@@ -284,7 +287,7 @@ mod tests {
 
     #[test]
     fn exact_colors_quantize_to_themselves() {
-        let quantizer = Quantizer::new(PaletteName::GameBoy).unwrap();
+        let quantizer = Quantizer::new(ColorSet::GameBoy).unwrap();
         for (index, color) in quantizer.unit.iter().enumerate() {
             assert_eq!(quantizer.nearest(*color), index);
         }
@@ -292,32 +295,29 @@ mod tests {
 
     #[test]
     fn black_and_white_split_at_mid_gray() {
-        let quantizer = Quantizer::new(PaletteName::Mono).unwrap();
+        let quantizer = Quantizer::new(ColorSet::Mono).unwrap();
         assert_eq!(quantizer.nearest([0.2, 0.2, 0.2]), 0);
         assert_eq!(quantizer.nearest([0.8, 0.8, 0.8]), 1);
     }
 
     #[test]
     fn palettes_round_trip_through_text() {
-        for name in PaletteName::ALL {
-            assert_eq!(name.to_string().parse::<PaletteName>().unwrap(), name);
+        for name in ColorSet::ALL {
+            assert_eq!(name.to_string().parse::<ColorSet>().unwrap(), name);
         }
-        assert_eq!("none".parse::<PaletteName>().unwrap(), PaletteName::Ink);
-        assert_eq!(
-            "gameboy".parse::<PaletteName>().unwrap(),
-            PaletteName::GameBoy
-        );
-        assert!("unknown".parse::<PaletteName>().is_err());
+        assert_eq!("none".parse::<ColorSet>().unwrap(), ColorSet::Ink);
+        assert_eq!("gameboy".parse::<ColorSet>().unwrap(), ColorSet::GameBoy);
+        assert!("unknown".parse::<ColorSet>().is_err());
     }
 
     #[test]
     fn gameboy_alias_deserializes() {
         #[derive(serde::Deserialize)]
         struct Wrapper {
-            palette: PaletteName,
+            color_set: ColorSet,
         }
-        let parsed: Wrapper = toml::from_str(r#"palette = "gameboy""#).unwrap();
-        assert_eq!(parsed.palette, PaletteName::GameBoy);
+        let parsed: Wrapper = toml::from_str(r#"color_set = "gameboy""#).unwrap();
+        assert_eq!(parsed.color_set, ColorSet::GameBoy);
     }
 
     #[test]

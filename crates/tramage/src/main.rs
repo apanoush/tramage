@@ -11,7 +11,7 @@ use tramage_core::output;
 use tramage_core::pipeline::{self, Job, RenderResult};
 use tramage_core::render3d::Camera;
 use tramage_core::{
-    AppConfig, ColorMode, DotShape, HalftoneSettings, PaletteName, PatternStyle, Rgba,
+    AppConfig, ColorMode, ColorSet, DotShape, HalftoneSettings, PatternStyle, Rgba,
 };
 
 #[derive(Parser)]
@@ -100,7 +100,7 @@ struct SettingsOverrides {
     style: Option<StyleArg>,
     /// Fixed output color set for palette styles.
     #[arg(long, value_enum)]
-    color_set: Option<PaletteArg>,
+    color_set: Option<ColorSetArg>,
     /// Cell size in reference pixels (720 px canvas long side).
     #[arg(long)]
     cell_size: Option<f32>,
@@ -157,7 +157,7 @@ impl SettingsOverrides {
             settings.style = v.into();
         }
         if let Some(v) = self.color_set {
-            settings.palette = v.into();
+            settings.color_set = v.into();
         }
         if let Some(v) = self.cell_size {
             settings.cell_size = v;
@@ -356,7 +356,7 @@ impl From<StyleArg> for PatternStyle {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
-enum PaletteArg {
+enum ColorSetArg {
     Ink,
     Mono,
     #[value(alias = "gameboy")]
@@ -366,15 +366,15 @@ enum PaletteArg {
     Auto,
 }
 
-impl From<PaletteArg> for PaletteName {
-    fn from(value: PaletteArg) -> Self {
+impl From<ColorSetArg> for ColorSet {
+    fn from(value: ColorSetArg) -> Self {
         match value {
-            PaletteArg::Ink => Self::Ink,
-            PaletteArg::Mono => Self::Mono,
-            PaletteArg::GameBoy => Self::GameBoy,
-            PaletteArg::Cga => Self::Cga,
-            PaletteArg::Pico8 => Self::Pico8,
-            PaletteArg::Auto => Self::Auto,
+            ColorSetArg::Ink => Self::Ink,
+            ColorSetArg::Mono => Self::Mono,
+            ColorSetArg::GameBoy => Self::GameBoy,
+            ColorSetArg::Cga => Self::Cga,
+            ColorSetArg::Pico8 => Self::Pico8,
+            ColorSetArg::Auto => Self::Auto,
         }
     }
 }

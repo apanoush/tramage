@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use crate::palette::{PaletteName, Quantizer};
+use crate::palette::{ColorSet, Quantizer};
 use crate::raster::Raster;
 use crate::settings::PatternStyle;
 use crate::shape::{Geometry, Mark};
@@ -28,13 +28,13 @@ pub fn render(
     raster: &Raster,
     tone: &Tone,
     opts: PatternOptions,
-    palette: PaletteName,
+    color_set: ColorSet,
 ) -> Vec<Mark> {
     let mut grid = ColorGrid::new(raster, tone, opts.cell);
-    let quantizer = if palette == PaletteName::Auto {
+    let quantizer = if color_set == ColorSet::Auto {
         Quantizer::from_colors(grid.values(), AUTO_COLORS)
     } else {
-        match Quantizer::new(palette) {
+        match Quantizer::new(color_set) {
             Some(quantizer) => quantizer,
             None => return Vec::new(),
         }
@@ -299,7 +299,7 @@ mod tests {
             &solid(0, 8),
             &Tone::identity(),
             options(2.0),
-            PaletteName::Ink,
+            ColorSet::Ink,
         );
         assert!(marks.is_empty());
     }
@@ -311,7 +311,7 @@ mod tests {
             &solid(0, 8),
             &Tone::identity(),
             options(2.0),
-            PaletteName::Mono,
+            ColorSet::Mono,
         );
         assert_eq!(marks.len(), 16);
         assert!(marks.iter().all(|mark| mark.color == Rgba::BLACK));
@@ -324,7 +324,7 @@ mod tests {
             &solid(255, 8),
             &Tone::identity(),
             options(2.0),
-            PaletteName::Mono,
+            ColorSet::Mono,
         );
         assert_eq!(marks.len(), 16);
         assert!(marks.iter().all(|mark| mark.color == Rgba::WHITE));
@@ -343,7 +343,7 @@ mod tests {
                 &solid(128, 16),
                 &Tone::identity(),
                 options(2.0),
-                PaletteName::Mono,
+                ColorSet::Mono,
             );
             let white = marks.iter().filter(|m| m.color == Rgba::WHITE).count();
             let ratio = white as f32 / marks.len() as f32;
@@ -353,8 +353,8 @@ mod tests {
 
     #[test]
     fn every_mark_uses_a_palette_color() {
-        let palette = PaletteName::Pico8;
-        let allowed: Vec<Rgba> = palette
+        let color_set = ColorSet::Pico8;
+        let allowed: Vec<Rgba> = color_set
             .colors()
             .iter()
             .map(|c| Rgba::rgb(c[0], c[1], c[2]))
@@ -364,7 +364,7 @@ mod tests {
             &solid(100, 8),
             &Tone::identity(),
             options(1.0),
-            palette,
+            color_set,
         );
         assert!(marks.iter().all(|mark| allowed.contains(&mark.color)));
     }
@@ -376,7 +376,7 @@ mod tests {
             &solid(90, 10),
             &Tone::identity(),
             options(4.0),
-            PaletteName::Mono,
+            ColorSet::Mono,
         );
         // 3 x 3 blocks, the last row and column clipped to 2 px.
         assert_eq!(marks.len(), 9);
@@ -403,7 +403,7 @@ mod tests {
             &solid(0, 8),
             &tone,
             options(2.0),
-            PaletteName::Mono,
+            ColorSet::Mono,
         );
         assert!(marks.iter().all(|mark| mark.color == Rgba::WHITE));
     }
@@ -416,14 +416,14 @@ mod tests {
             &solid(100, 16),
             &Tone::identity(),
             options,
-            PaletteName::Auto,
+            ColorSet::Auto,
         );
         let second = render(
             PatternStyle::Ordered,
             &solid(100, 16),
             &Tone::identity(),
             options,
-            PaletteName::Auto,
+            ColorSet::Auto,
         );
         assert!(!first.is_empty());
         assert_eq!(first, second);

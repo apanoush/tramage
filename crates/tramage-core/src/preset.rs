@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::palette::PaletteName;
+use crate::palette::ColorSet;
 use crate::settings::{ColorMode, HalftoneSettings, PatternStyle, SettingsPatch};
 use crate::theme::ThemeName;
 
@@ -182,7 +182,7 @@ pub fn builtin_presets() -> BTreeMap<String, SettingsPatch> {
         "gameboy".into(),
         SettingsPatch {
             style: Some(PatternStyle::Ordered),
-            palette: Some(PaletteName::GameBoy),
+            color_set: Some(ColorSet::GameBoy),
             cell_size: Some(4.0),
             ..patch()
         },

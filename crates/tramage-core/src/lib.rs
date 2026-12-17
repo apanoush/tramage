@@ -31,7 +31,7 @@ pub mod pipeline;
 
 pub use color::Rgba;
 pub use error::{Error, Result};
-pub use palette::PaletteName;
+pub use palette::ColorSet;
 pub use preset::AppConfig;
 pub use settings::{
     ColorMode, DotShape, Family, HalftoneSettings, PatternStyle, SCREEN_REFERENCE, SettingsPatch,
