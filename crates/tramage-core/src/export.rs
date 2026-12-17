@@ -29,9 +29,9 @@ pub fn render(
 ) -> Result<Vec<u8>> {
     let options = resvg::usvg::Options::default();
     let tree = resvg::usvg::Tree::from_str(svg, &options)
-        .map_err(|e| Error::Raster(format!("invalid SVG: {e}")))?;
+        .map_err(|e| Error::Export(format!("invalid SVG: {e}")))?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
-        .ok_or_else(|| Error::Raster(format!("invalid canvas {width}x{height}")))?;
+        .ok_or_else(|| Error::Export(format!("invalid canvas {width}x{height}")))?;
 
     if format == Format::Jpeg {
         let [r, g, b] = background.over_white();
@@ -40,7 +40,7 @@ pub fn render(
 
     let size = tree.size();
     if size.width() <= 0.0 || size.height() <= 0.0 {
-        return Err(Error::Raster("SVG has empty size".into()));
+        return Err(Error::Export("SVG has empty size".into()));
     }
     let scale_x = width as f32 / size.width();
     let scale_y = height as f32 / size.height();
@@ -57,7 +57,7 @@ pub fn render(
         pixels.extend_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
     }
     let image = image::RgbaImage::from_raw(width, height, pixels)
-        .ok_or_else(|| Error::Raster("pixel buffer does not match the canvas".into()))?;
+        .ok_or_else(|| Error::Export("pixel buffer does not match the canvas".into()))?;
 
     let mut out = Cursor::new(Vec::new());
     let encoded = match format {
@@ -68,7 +68,7 @@ pub fn render(
             .to_rgb8()
             .write_to(&mut out, image::ImageFormat::Jpeg),
     };
-    encoded.map_err(|e| Error::Raster(e.to_string()))?;
+    encoded.map_err(|e| Error::Export(e.to_string()))?;
     Ok(out.into_inner())
 }
 

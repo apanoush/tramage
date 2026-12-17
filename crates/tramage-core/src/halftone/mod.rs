@@ -14,7 +14,7 @@ pub mod quantize;
 
 use crate::coverage::CoverageMap;
 use crate::settings::PatternStyle;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 /// Parameters shared by the pattern generators.
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +30,7 @@ pub struct PatternOptions {
 }
 
 /// Generate shapes for one coverage map.
-pub fn render(style: PatternStyle, map: &CoverageMap, opts: PatternOptions) -> Vec<Geometry> {
+pub fn render(style: PatternStyle, map: &CoverageMap, opts: PatternOptions) -> Vec<Shape> {
     match style {
         PatternStyle::Lines => lines::render(map, opts.cell, opts.angle, opts.max_scale),
         PatternStyle::Crosshatch => {

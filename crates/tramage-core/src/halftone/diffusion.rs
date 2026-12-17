@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use crate::coverage::CoverageMap;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 use super::grid::BlockGrid;
 use super::hilbert;
@@ -16,7 +16,7 @@ use super::hilbert;
 const RIEMERSMA_QUEUE: usize = 16;
 
 /// Render the diffusion pattern.
-pub fn render(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
+pub fn render(map: &CoverageMap, cell: f32) -> Vec<Shape> {
     let mut grid = BlockGrid::new(map, cell);
     let cols = grid.cols as i32;
     let rows = grid.rows as i32;
@@ -36,7 +36,7 @@ pub fn render(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
             if on {
                 let block = grid.block(i as u32, j as u32);
                 if block.w > 0.0 && block.h > 0.0 {
-                    out.push(Geometry::Rect {
+                    out.push(Shape::Rect {
                         x: block.x,
                         y: block.y,
                         w: block.w,
@@ -65,7 +65,7 @@ fn diffuse(grid: &mut BlockGrid, i: i32, j: i32, di: i32, dj: i32, weight: f32, 
 }
 
 /// Riemersma dithering: diffuse error along a Hilbert curve.
-pub fn render_riemersma(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
+pub fn render_riemersma(map: &CoverageMap, cell: f32) -> Vec<Shape> {
     let grid = BlockGrid::new(map, cell);
     let mut out = Vec::new();
     let mut errors: VecDeque<f32> = VecDeque::with_capacity(RIEMERSMA_QUEUE);
@@ -91,7 +91,7 @@ pub fn render_riemersma(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
 }
 
 /// Atkinson dithering: diffuse 6/8 of the error to six neighbours.
-pub fn render_atkinson(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
+pub fn render_atkinson(map: &CoverageMap, cell: f32) -> Vec<Shape> {
     let mut grid = BlockGrid::new(map, cell);
     let cols = grid.cols as i32;
     let rows = grid.rows as i32;
@@ -118,10 +118,10 @@ pub fn render_atkinson(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
     out
 }
 
-fn push_rect(out: &mut Vec<Geometry>, grid: &BlockGrid, i: u32, j: u32) {
+fn push_rect(out: &mut Vec<Shape>, grid: &BlockGrid, i: u32, j: u32) {
     let block = grid.block(i, j);
     if block.w > 0.0 && block.h > 0.0 {
-        out.push(Geometry::Rect {
+        out.push(Shape::Rect {
             x: block.x,
             y: block.y,
             w: block.w,

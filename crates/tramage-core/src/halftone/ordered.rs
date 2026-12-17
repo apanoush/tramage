@@ -6,7 +6,7 @@
 //! number of blocks.
 
 use crate::coverage::CoverageMap;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 use super::grid::BlockGrid;
 
@@ -33,7 +33,7 @@ pub(crate) fn bayer_threshold(i: u32, j: u32, matrix_size: u8) -> f32 {
 }
 
 /// Render the ordered dither.
-pub fn render(map: &CoverageMap, cell: f32, matrix_size: u8) -> Vec<Geometry> {
+pub fn render(map: &CoverageMap, cell: f32, matrix_size: u8) -> Vec<Shape> {
     let grid = BlockGrid::new(map, cell);
     let mut out = Vec::new();
 
@@ -42,7 +42,7 @@ pub fn render(map: &CoverageMap, cell: f32, matrix_size: u8) -> Vec<Geometry> {
             if grid.get(i, j) > bayer_threshold(i, j, matrix_size) {
                 let block = grid.block(i, j);
                 if block.w > 0.0 && block.h > 0.0 {
-                    out.push(Geometry::Rect {
+                    out.push(Shape::Rect {
                         x: block.x,
                         y: block.y,
                         w: block.w,

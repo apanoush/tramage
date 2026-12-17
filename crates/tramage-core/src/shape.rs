@@ -4,7 +4,7 @@ use crate::color::Rgba;
 
 /// A single filled vector primitive in canvas coordinates.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Geometry {
+pub enum Shape {
     Circle {
         cx: f32,
         cy: f32,
@@ -29,7 +29,7 @@ pub enum Geometry {
     Path(Vec<Vec<[f32; 2]>>),
 }
 
-impl Geometry {
+impl Shape {
     /// Bounding box as `(min_x, min_y, max_x, max_y)`.
     ///
     /// Ellipses account for their rotation, so the box always contains the
@@ -128,11 +128,11 @@ impl Geometry {
 pub struct Layer {
     pub name: String,
     pub color: Rgba,
-    pub shapes: Vec<Geometry>,
+    pub shapes: Vec<Shape>,
 }
 
 impl Layer {
-    pub fn new(name: impl Into<String>, color: Rgba, shapes: Vec<Geometry>) -> Self {
+    pub fn new(name: impl Into<String>, color: Rgba, shapes: Vec<Shape>) -> Self {
         Self {
             name: name.into(),
             color,
@@ -144,7 +144,7 @@ impl Layer {
 /// A single filled primitive together with the color of its ink.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
-    pub geometry: Geometry,
+    pub shape: Shape,
     pub color: Rgba,
 }
 
@@ -157,10 +157,10 @@ pub fn layers_from_marks(marks: Vec<Mark>) -> Vec<Layer> {
     let mut layers: Vec<Layer> = Vec::new();
     for mark in marks {
         match layers.iter_mut().find(|layer| layer.color == mark.color) {
-            Some(layer) => layer.shapes.push(mark.geometry),
+            Some(layer) => layer.shapes.push(mark.shape),
             None => {
                 let name = format!("ink-{}", mark.color.to_rgb_hex().trim_start_matches('#'));
-                layers.push(Layer::new(name, mark.color, vec![mark.geometry]));
+                layers.push(Layer::new(name, mark.color, vec![mark.shape]));
             }
         }
     }
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn circle_bounds_are_centered_on_the_radius() {
-        let circle = Geometry::Circle {
+        let circle = Shape::Circle {
             cx: 10.0,
             cy: 20.0,
             r: 5.0,
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn ellipse_bounds_follow_the_rotation() {
-        let ellipse = Geometry::Ellipse {
+        let ellipse = Shape::Ellipse {
             cx: 10.0,
             cy: 10.0,
             rx: 10.0,
@@ -199,26 +199,26 @@ mod tests {
 
     #[test]
     fn polygon_bounds_use_the_extremes() {
-        let polygon = Geometry::Polygon(vec![[1.0, 2.0], [4.0, 0.5], [2.0, 6.0]]);
+        let polygon = Shape::Polygon(vec![[1.0, 2.0], [4.0, 0.5], [2.0, 6.0]]);
         assert_eq!(polygon.bounds(), (1.0, 0.5, 4.0, 6.0));
     }
 
     #[test]
     fn translation_moves_every_variant() {
-        let circle = Geometry::Circle {
+        let circle = Shape::Circle {
             cx: 1.0,
             cy: 2.0,
             r: 3.0,
         };
         assert_eq!(
             circle.translated(10.0, -1.0),
-            Geometry::Circle {
+            Shape::Circle {
                 cx: 11.0,
                 cy: 1.0,
                 r: 3.0
             }
         );
-        let ellipse = Geometry::Ellipse {
+        let ellipse = Shape::Ellipse {
             cx: 1.0,
             cy: 2.0,
             rx: 3.0,
@@ -227,7 +227,7 @@ mod tests {
         };
         assert_eq!(
             ellipse.translated(-1.0, 1.0),
-            Geometry::Ellipse {
+            Shape::Ellipse {
                 cx: 0.0,
                 cy: 3.0,
                 rx: 3.0,
@@ -235,21 +235,21 @@ mod tests {
                 rotation_deg: 30.0
             }
         );
-        let polygon = Geometry::Polygon(vec![[1.0, 2.0], [3.0, 4.0]]);
+        let polygon = Shape::Polygon(vec![[1.0, 2.0], [3.0, 4.0]]);
         assert_eq!(
             polygon.translated(2.0, 3.0),
-            Geometry::Polygon(vec![[3.0, 5.0], [5.0, 7.0]])
+            Shape::Polygon(vec![[3.0, 5.0], [5.0, 7.0]])
         );
     }
 
     #[test]
     fn marks_group_into_one_layer_per_color() {
-        let black = Geometry::Circle {
+        let black = Shape::Circle {
             cx: 0.0,
             cy: 0.0,
             r: 1.0,
         };
-        let white = Geometry::Rect {
+        let white = Shape::Rect {
             x: 0.0,
             y: 0.0,
             w: 1.0,
@@ -257,15 +257,15 @@ mod tests {
         };
         let layers = layers_from_marks(vec![
             Mark {
-                geometry: black.clone(),
+                shape: black.clone(),
                 color: Rgba::BLACK,
             },
             Mark {
-                geometry: white.clone(),
+                shape: white.clone(),
                 color: Rgba::WHITE,
             },
             Mark {
-                geometry: black,
+                shape: black,
                 color: Rgba::BLACK,
             },
         ]);
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn path_bounds_cover_every_subpath() {
-        let path = Geometry::Path(vec![
+        let path = Shape::Path(vec![
             vec![[1.0, 2.0], [3.0, 4.0]],
             vec![[-1.0, 5.0], [2.0, 0.0]],
         ]);
@@ -288,10 +288,10 @@ mod tests {
 
     #[test]
     fn path_translation_moves_every_point() {
-        let path = Geometry::Path(vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
+        let path = Shape::Path(vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
         assert_eq!(
             path.translated(1.0, -1.0),
-            Geometry::Path(vec![vec![[2.0, 1.0], [4.0, 3.0]]])
+            Shape::Path(vec![vec![[2.0, 1.0], [4.0, 3.0]]])
         );
     }
 }

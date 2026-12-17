@@ -55,14 +55,14 @@ impl Job {
 
 /// The result of a render.
 #[derive(Clone, Debug)]
-pub struct RenderResult {
+pub struct RenderOutput {
     pub svg: String,
     pub width: u32,
     pub height: u32,
     pub shapes: usize,
 }
 
-impl RenderResult {
+impl RenderOutput {
     pub fn is_empty(&self) -> bool {
         self.shapes == 0
     }
@@ -72,7 +72,7 @@ impl RenderResult {
 const MESH_DEFAULT_SIZE: u32 = 1024;
 
 /// Render a job into an SVG document.
-pub fn render(job: &Job) -> Result<RenderResult> {
+pub fn render(job: &Job) -> Result<RenderOutput> {
     job.settings.validate()?;
     let (raster, dims) = source_raster(job)?;
 
@@ -88,7 +88,7 @@ pub fn render(job: &Job) -> Result<RenderResult> {
         doc
     };
 
-    Ok(RenderResult {
+    Ok(RenderOutput {
         width: doc.width,
         height: doc.height,
         shapes: doc.shape_count(),

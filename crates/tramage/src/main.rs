@@ -8,7 +8,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use tramage_core::config;
 use tramage_core::export::{self, Format};
 use tramage_core::output;
-use tramage_core::pipeline::{self, Job, RenderResult};
+use tramage_core::pipeline::{self, Job, RenderOutput};
 use tramage_core::render3d::Camera;
 use tramage_core::{
     AppConfig, ColorMode, ColorSet, DotShape, HalftoneSettings, PatternStyle, Rgba,
@@ -614,7 +614,7 @@ fn finish(
     input: &Path,
     common: &CommonArgs,
     settings: &HalftoneSettings,
-    result: &RenderResult,
+    result: &RenderOutput,
 ) -> Result<()> {
     if common.dry_run {
         println!(

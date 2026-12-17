@@ -27,7 +27,7 @@ The engine. One module per concern:
 | `halftone` | Pattern algorithms (dots, lines, crosshatch, ordered, error diffusion, glyphs) |
 | `mesh` | OBJ loading and normalization |
 | `render3d` | Software rasterizer and camera |
-| `shape` | Vector primitives (`Geometry`, `Layer`, `Mark`) |
+| `shape` | Vector primitives (`Shape`, `Layer`, `Mark`) |
 | `svg` | SVG document and writer |
 | `export` | PNG/JPEG export, behind the `raster` feature |
 | `output` | Default export file naming shared by the CLI and GUI |

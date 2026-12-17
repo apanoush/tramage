@@ -18,8 +18,8 @@ pub enum Error {
     #[error("invalid settings: {0}")]
     Settings(String),
 
-    #[error("raster export failed: {0}")]
-    Raster(String),
+    #[error("export failed: {0}")]
+    Export(String),
 }
 
 /// Convenience result alias.

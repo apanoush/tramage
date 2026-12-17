@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use crate::palette::{ColorSet, Quantizer};
 use crate::raster::Raster;
 use crate::settings::PatternStyle;
-use crate::shape::{Geometry, Mark};
+use crate::shape::{Mark, Shape};
 use crate::tone::Tone;
 
 use super::PatternOptions;
@@ -112,10 +112,10 @@ impl ColorGrid {
         }
     }
 
-    fn rect(&self, i: u32, j: u32) -> Geometry {
+    fn rect(&self, i: u32, j: u32) -> Shape {
         let x = i as f32 * self.cell;
         let y = j as f32 * self.cell;
-        Geometry::Rect {
+        Shape::Rect {
             x,
             y,
             w: self.cell.min(self.width - x),
@@ -140,7 +140,7 @@ fn ordered(grid: &mut ColorGrid, quantizer: &Quantizer, matrix_size: u8) -> Vec<
             ];
             let index = quantizer.nearest(target);
             out.push(Mark {
-                geometry: grid.rect(i, j),
+                shape: grid.rect(i, j),
                 color: quantizer.color(index),
             });
         }
@@ -169,7 +169,7 @@ fn floyd_steinberg(grid: &mut ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
                 source[2] - chosen[2],
             ];
             out.push(Mark {
-                geometry: grid.rect(i as u32, j as u32),
+                shape: grid.rect(i as u32, j as u32),
                 color: quantizer.color(index),
             });
 
@@ -203,7 +203,7 @@ fn riemersma(grid: &ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
             target[2] - chosen[2],
         ];
         out.push(Mark {
-            geometry: grid.rect(i, j),
+            shape: grid.rect(i, j),
             color: quantizer.color(index),
         });
         errors.push_front(error);
@@ -241,7 +241,7 @@ fn atkinson(grid: &mut ColorGrid, quantizer: &Quantizer) -> Vec<Mark> {
                 (source[2] - chosen[2]) / 8.0,
             ];
             out.push(Mark {
-                geometry: grid.rect(i as u32, j as u32),
+                shape: grid.rect(i as u32, j as u32),
                 color: quantizer.color(index),
             });
             for (di, dj) in [(1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (0, 2)] {
@@ -382,8 +382,8 @@ mod tests {
         assert_eq!(marks.len(), 9);
         let last = marks.last().unwrap();
         assert_eq!(
-            last.geometry,
-            Geometry::Rect {
+            last.shape,
+            Shape::Rect {
                 x: 8.0,
                 y: 8.0,
                 w: 2.0,

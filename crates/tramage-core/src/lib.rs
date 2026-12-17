@@ -2,7 +2,7 @@
 //!
 //! The crate is organized as a data pipeline:
 //!
-//! `Source` -> `Raster` -> `CoverageMap` -> vector `Geometry` -> `SvgDoc`
+//! `Source` -> `Raster` -> `CoverageMap` -> vector `Shape` -> `SvgDoc`
 //!
 //! Both the CLI and the GUI drive the same [`pipeline::render`] entry point.
 
@@ -36,5 +36,5 @@ pub use preset::AppConfig;
 pub use settings::{
     ColorMode, DotShape, Family, HalftoneSettings, PatternStyle, SCREEN_REFERENCE, SettingsPatch,
 };
-pub use shape::{Geometry, Layer};
+pub use shape::{Layer, Shape};
 pub use theme::ThemeName;

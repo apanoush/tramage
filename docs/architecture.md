@@ -11,7 +11,7 @@ Raster (RGBA8) + Tone                      image_source / render3d / tone
    +--> CoverageMap (0 = paper, 1 = full ink)   coverage (mono or CMYK)
    |       |
    |       v
-   |    Vec<Geometry> per ink layer            halftone (Dots, ink dither)
+   |    Vec<Shape> per ink layer            halftone (Dots, ink dither)
    |
    +--> ColorGrid (tone-adjusted RGB blocks)    halftone::quantize
            |
@@ -85,7 +85,7 @@ coverage-based behavior for the same styles.
 The Glyph family maps each cell to a character from a density ramp. The font
 (JetBrains Mono Bold, OFL) is compiled into the binary, and glyph outlines are
 parsed with `ttf-parser`, flattened to polylines and emitted as
-`Geometry::Path` with `fill-rule="evenodd"`, so counters such as the hole in
+`Shape::Path` with `fill-rule="evenodd"`, so counters such as the hole in
 `o` stay empty and the SVG needs no viewer font. Cell height is twice the width;
 a glyph is scaled so its advance fills the cell width and its baseline sits at
 the font ascender. A dark source maps to a dense glyph because print ink is
@@ -101,7 +101,7 @@ a z-buffer. Shading is Lambert plus an ambient term. The result is an ordinary
 ## Output
 
 `SvgDoc` holds a background color and a list of `Layer`s, each with one ink
-color and a list of `Geometry` primitives (circle, rect, ellipse, polygon).
+color and a list of `Shape` primitives (circle, rect, ellipse, polygon).
 `to_svg` serializes them with compact number formatting. Dot shapes that are not
 circles are emitted as rotated polygons.
 

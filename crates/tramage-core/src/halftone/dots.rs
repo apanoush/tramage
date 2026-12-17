@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use crate::coverage::CoverageMap;
 use crate::settings::DotShape;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 use super::grid::CellGrid;
 
@@ -15,7 +15,7 @@ pub fn render(
     angle_deg: f32,
     shape: DotShape,
     max_scale: f32,
-) -> Vec<Geometry> {
+) -> Vec<Shape> {
     let grid = CellGrid::new(map, cell, angle_deg);
     let cell = grid.cell;
     let scale = max_scale.max(0.01);
@@ -38,13 +38,13 @@ fn dot(
     coverage: f32,
     angle_deg: f32,
     scale: f32,
-) -> Geometry {
+) -> Shape {
     let angle = angle_deg.to_radians();
     let (sin, cos) = angle.sin_cos();
     let cell = cell * scale;
 
     match shape {
-        DotShape::Circle => Geometry::Circle {
+        DotShape::Circle => Shape::Circle {
             cx: center[0],
             cy: center[1],
             r: (cell * (coverage / PI).sqrt()).max(0.05),
@@ -52,7 +52,7 @@ fn dot(
         DotShape::Ellipse => {
             let aspect = 0.62f32;
             let rx = (cell * (coverage / (PI * aspect)).sqrt()).max(0.05);
-            Geometry::Ellipse {
+            Shape::Ellipse {
                 cx: center[0],
                 cy: center[1],
                 rx,
@@ -106,8 +106,8 @@ fn dot(
     }
 }
 
-fn polygon(center: [f32; 2], local: &[[f32; 2]], cos: f32, sin: f32) -> Geometry {
-    Geometry::Polygon(
+fn polygon(center: [f32; 2], local: &[[f32; 2]], cos: f32, sin: f32) -> Shape {
+    Shape::Polygon(
         local
             .iter()
             .map(|[x, y]| [center[0] + x * cos - y * sin, center[1] + x * sin + y * cos])
@@ -130,7 +130,7 @@ mod tests {
         assert_eq!(shapes.len(), 16);
         for shape in shapes {
             match shape {
-                Geometry::Circle { r, .. } => {
+                Shape::Circle { r, .. } => {
                     assert!((r - 4.0 / PI.sqrt()).abs() < 1e-4);
                 }
                 other => panic!("expected circle, got {other:?}"),

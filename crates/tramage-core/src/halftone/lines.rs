@@ -1,12 +1,12 @@
 //! Line and crosshatch halftones.
 
 use crate::coverage::CoverageMap;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 use super::grid::LineGrid;
 
 /// Parallel lines, one per band.
-pub fn render(map: &CoverageMap, spacing: f32, angle_deg: f32, max_scale: f32) -> Vec<Geometry> {
+pub fn render(map: &CoverageMap, spacing: f32, angle_deg: f32, max_scale: f32) -> Vec<Shape> {
     render_set(map, spacing, angle_deg, max_scale, |c| c)
 }
 
@@ -16,7 +16,7 @@ pub fn render_crosshatch(
     spacing: f32,
     angle_deg: f32,
     max_scale: f32,
-) -> Vec<Geometry> {
+) -> Vec<Shape> {
     let mut out = render_set(map, spacing, angle_deg, max_scale, |c| c);
     out.extend(render_set(map, spacing, angle_deg + 60.0, max_scale, |c| {
         (3.0 * c - 1.0).clamp(0.0, 1.0)
@@ -37,7 +37,7 @@ fn render_set<F>(
     angle_deg: f32,
     max_scale: f32,
     coverage_transform: F,
-) -> Vec<Geometry>
+) -> Vec<Shape>
 where
     F: Fn(f32) -> f32,
 {
@@ -65,7 +65,7 @@ where
         let nx = -sin;
         let ny = cos;
         let hw = width * 0.5;
-        out.push(Geometry::Polygon(vec![
+        out.push(Shape::Polygon(vec![
             [cx - ux * half_len - nx * hw, cy - uy * half_len - ny * hw],
             [cx + ux * half_len - nx * hw, cy + uy * half_len - ny * hw],
             [cx + ux * half_len + nx * hw, cy + uy * half_len + ny * hw],
@@ -86,7 +86,7 @@ mod tests {
         assert_eq!(shapes.len(), 4);
         for shape in shapes {
             match shape {
-                Geometry::Polygon(points) => assert_eq!(points.len(), 4),
+                Shape::Polygon(points) => assert_eq!(points.len(), 4),
                 other => panic!("expected polygon, got {other:?}"),
             }
         }

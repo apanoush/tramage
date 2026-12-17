@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 use ttf_parser::{Face, OutlineBuilder};
 
 use crate::coverage::CoverageMap;
-use crate::shape::Geometry;
+use crate::shape::Shape;
 
 const FONT: &[u8] = include_bytes!("../../assets/JetBrainsMono-Bold.ttf");
 
@@ -36,7 +36,7 @@ struct FontData {
 static FONT_DATA: OnceLock<FontData> = OnceLock::new();
 
 /// Render one glyph per cell.
-pub fn render(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
+pub fn render(map: &CoverageMap, cell: f32) -> Vec<Shape> {
     let font = font_data();
     let ramp: Vec<char> = RAMP.chars().collect();
     let cell = cell.max(1.0);
@@ -75,7 +75,7 @@ pub fn render(map: &CoverageMap, cell: f32) -> Vec<Geometry> {
                 })
                 .collect();
             if !subpaths.is_empty() {
-                out.push(Geometry::Path(subpaths));
+                out.push(Shape::Path(subpaths));
             }
         }
     }
@@ -115,7 +115,7 @@ fn font_data() -> &'static FontData {
     })
 }
 
-/// Flattens font outlines to polylines, since [`Geometry::Path`] holds points.
+/// Flattens font outlines to polylines, since [`Shape::Path`] holds points.
 #[derive(Default)]
 struct Flattener {
     subpaths: Vec<Vec<[f32; 2]>>,
@@ -216,11 +216,7 @@ mod tests {
         for coverage in [0.5, 1.0] {
             let shapes = render(&map(coverage, 16), 4.0);
             assert!(!shapes.is_empty(), "coverage {coverage}");
-            assert!(
-                shapes
-                    .iter()
-                    .all(|shape| matches!(shape, Geometry::Path(_)))
-            );
+            assert!(shapes.iter().all(|shape| matches!(shape, Shape::Path(_))));
         }
     }
 

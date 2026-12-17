@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use crate::color::Rgba;
-use crate::shape::{Geometry, Layer};
+use crate::shape::{Layer, Shape};
 
 /// A complete SVG document.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,9 +154,9 @@ fn opacity_attr(color: Rgba, attr: &str) -> String {
     }
 }
 
-fn write_shape(out: &mut String, shape: &Geometry) {
+fn write_shape(out: &mut String, shape: &Shape) {
     match shape {
-        Geometry::Circle { cx, cy, r } => {
+        Shape::Circle { cx, cy, r } => {
             let _ = writeln!(
                 out,
                 "    <circle cx=\"{}\" cy=\"{}\" r=\"{}\"/>",
@@ -165,7 +165,7 @@ fn write_shape(out: &mut String, shape: &Geometry) {
                 num(*r)
             );
         }
-        Geometry::Rect { x, y, w, h } => {
+        Shape::Rect { x, y, w, h } => {
             let _ = writeln!(
                 out,
                 "    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>",
@@ -175,7 +175,7 @@ fn write_shape(out: &mut String, shape: &Geometry) {
                 num(*h)
             );
         }
-        Geometry::Ellipse {
+        Shape::Ellipse {
             cx,
             cy,
             rx,
@@ -194,7 +194,7 @@ fn write_shape(out: &mut String, shape: &Geometry) {
                 num(*cy)
             );
         }
-        Geometry::Polygon(points) => {
+        Shape::Polygon(points) => {
             out.push_str("    <polygon points=\"");
             for (i, [x, y]) in points.iter().enumerate() {
                 if i > 0 {
@@ -204,7 +204,7 @@ fn write_shape(out: &mut String, shape: &Geometry) {
             }
             out.push_str("\"/>\n");
         }
-        Geometry::Path(subpaths) => {
+        Shape::Path(subpaths) => {
             let mut data = String::new();
             for subpath in subpaths {
                 if subpath.is_empty() {
@@ -268,7 +268,7 @@ mod tests {
         doc.layers.push(Layer::new(
             "ink",
             Rgba::BLACK,
-            vec![Geometry::Circle {
+            vec![Shape::Circle {
                 cx: 5.0,
                 cy: 5.0,
                 r: 2.0,
@@ -293,7 +293,7 @@ mod tests {
         doc.layers.push(Layer::new(
             "ink",
             Rgba::BLACK,
-            vec![Geometry::Path(vec![
+            vec![Shape::Path(vec![
                 vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]],
                 vec![[3.0, 3.0], [4.0, 3.0]],
             ])],
@@ -305,8 +305,8 @@ mod tests {
         );
     }
 
-    fn circle(cx: f32, cy: f32, r: f32) -> Geometry {
-        Geometry::Circle { cx, cy, r }
+    fn circle(cx: f32, cy: f32, r: f32) -> Shape {
+        Shape::Circle { cx, cy, r }
     }
 
     #[test]
