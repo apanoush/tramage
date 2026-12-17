@@ -182,9 +182,9 @@ Catppuccin families, Kanagawa, Moonfly, Nightfly, Oxocarbon and Ferra). A
 neutral dark surround avoids colour shifts when judging the preview; an unknown
 name warns and keeps the previous theme.
 
-`cell_size` is in pixels at the 720 px reference long side. Canvases larger than that scale the cell up automatically, so a preset keeps the same number of dots across the image instead of turning into a finer pattern. See [decisions/0005](docs/decisions/0005-reference-scaled-cell-size.md).
+`cell_size` is in pixels at the 720 px reference long side. Canvases larger than that scale the cell up automatically, so a preset keeps the same number of dots across the image instead of turning into a finer pattern.
 
-Set `crop = true` (optionally with `crop_margin = 8.0`) on a preset to trim the canvas to the ink bounding box. Canvas Width/Height describe the pre-crop canvas, and the crop happens after halftoning, so the pattern is unchanged. See [decisions/0006](docs/decisions/0006-ink-bounding-box-crop.md).
+Set `crop = true` (optionally with `crop_margin = 8.0`) on a preset to trim the canvas to the ink bounding box. Canvas Width/Height describe the pre-crop canvas, and the crop happens after halftoning, so the pattern is unchanged.
 
 Colors are hex strings (`#rrggbb` or `#rrggbbaa`, and `none` for transparent).
 

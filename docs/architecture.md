@@ -42,22 +42,20 @@ classic screen angles.
 
 The Palette family instead quantizes each cell's tone-adjusted RGB to a fixed
 palette. It produces `Mark`s with the chosen color and groups them into one
-`Layer` per color, so the SVG writer still paints one group per ink. See
-[decisions/0008](decisions/0008-palette-quantization.md).
+`Layer` per color, so the SVG writer still paints one group per ink.
 
 ## Pattern taxonomy
 
 `PatternStyle` names one concrete recipe and `Family` groups styles by what the
 recipe varies to reproduce tone. Dot shapes are styles of their own, so the old
 `style = "dots"` plus `dot_shape` pair is now a single style such as `square`.
-The config keeps one `style` key and derives the family from it. See
-[decisions/0007](decisions/0007-pattern-families.md).
+The config keeps one `style` key and derives the family from it.
 
 ## Screen geometry
 
 Dot and line patterns are laid out on a lattice rotated by the screen angle.
 
-`cell_size` is expressed in pixels at the `SCREEN_REFERENCE` (720 px) long side. `pipeline::build_layers` scales it by `max(1, long_side / 720)`, so canvases larger than the reference keep the same number of cells across the image and the GUI preview stays a downscale of the export. Canvases at or below the reference use the literal cell size. See [decisions/0005](decisions/0005-reference-scaled-cell-size.md).
+`cell_size` is expressed in pixels at the `SCREEN_REFERENCE` (720 px) long side. `pipeline::build_layers` scales it by `max(1, long_side / 720)`, so canvases larger than the reference keep the same number of cells across the image and the GUI preview stays a downscale of the export. Canvases at or below the reference use the literal cell size.
 
 - `halftone::grid::CellGrid` maps every source pixel to a rotated square cell,
   accumulates coverage, and reports the mean per cell. The dot radius is derived
@@ -80,9 +78,7 @@ individual pixels. The ordered kernel offsets each block by a Bayer threshold
 scaled to the palette size before the lookup; Floyd-Steinberg, Riemersma and
 Atkinson diffuse the RGB error to later blocks (raster order, a Hilbert curve,
 and Atkinson's six neighbours respectively). `ink` keeps the older
-coverage-based behavior for the same styles. See
-[decisions/0008](decisions/0008-palette-quantization.md) and
-[decisions/0009](decisions/0009-derived-palettes-and-kernels.md).
+coverage-based behavior for the same styles.
 
 ## Glyph rendering
 
@@ -93,26 +89,23 @@ parsed with `ttf-parser`, flattened to polylines and emitted as
 `o` stay empty and the SVG needs no viewer font. Cell height is twice the width;
 a glyph is scaled so its advance fills the cell width and its baseline sits at
 the font ascender. A dark source maps to a dense glyph because print ink is
-dark. Outlines and metrics are cached per character. See
-[decisions/0010](decisions/0010-glyph-rendering.md).
+dark. Outlines and metrics are cached per character.
 
 ## 3D rendering
 
 `render3d::rasterize` normalizes the mesh into a unit bounding sphere, applies
 an Euler rotation, projects with a perspective matrix, and fills triangles with
 a z-buffer. Shading is Lambert plus an ambient term. The result is an ordinary
-`Raster`, so the mesh path and the image path converge before halftoning. See
-[decisions/0001](decisions/0001-software-rasterizer.md).
+`Raster`, so the mesh path and the image path converge before halftoning.
 
 ## Output
 
 `SvgDoc` holds a background color and a list of `Layer`s, each with one ink
 color and a list of `Geometry` primitives (circle, rect, ellipse, polygon).
 `to_svg` serializes them with compact number formatting. Dot shapes that are not
-circles are emitted as rotated polygons. See
-[decisions/0002](decisions/0002-hand-written-svg-writer.md).
+circles are emitted as rotated polygons.
 
-`SvgDoc::cropped(margin)` trims the document to the union bounding box of the ink shapes. `pipeline::render` applies it when the `crop` setting is on, after halftoning, so the pattern and screen frequency are unchanged. The GUI export dialog can request a tight, zero-margin crop for a single export. See [decisions/0006](decisions/0006-ink-bounding-box-crop.md).
+`SvgDoc::cropped(margin)` trims the document to the union bounding box of the ink shapes. `pipeline::render` applies it when the `crop` setting is on, after halftoning, so the pattern and screen frequency are unchanged. The GUI export dialog can request a tight, zero-margin crop for a single export.
 
 `export` rasterizes the same SVG string with resvg and encodes PNG or JPEG. It is behind the `raster` feature so library users that only need SVG do not pull in resvg. The CLI selects the format from the output extension; JPEG is composited over the background because it has no alpha channel.
 
@@ -134,6 +127,4 @@ Locations are resolved by `config` from lowest to highest precedence:
 keys ignored by the resolved family without failing the load. `save_target`
 selects the user presets file unless an explicit path is given. Program settings
 also carry the GUI theme; `theme::ThemeName` validates the name in core and the
-GUI maps it to an iced theme (default `dark`). See
-[decisions/0012](decisions/0012-config-files-and-defaults.md) and
-[decisions/0013](decisions/0013-gui-theme.md).
+GUI maps it to an iced theme (default `dark`).
