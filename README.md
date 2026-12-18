@@ -19,8 +19,10 @@ without pixelation and can be edited, printed or plotted.
   fixed palette (Game Boy, CGA, PICO-8, black and white) or one derived from
   the image. *Glyph* renders ASCII-art glyphs as vector outlines from a bundled
   font, with 2:1 cells and a print-direction ramp.
-- **Color**: single-ink mono, four-layer CMYK at the classic screen angles
-  (cyan 15, magenta 75, yellow 0, black 45 degrees), or a fixed output palette.
+- **Color**: single-ink mono, four-layer CMYK, or a fixed output palette. CMYK
+  adds per-layer screen offsets of 15, 75, 0 and 45 degrees (cyan, magenta,
+  yellow, black) to the base `angle`; set `angle = 0` for the classic process
+  angles.
 - **Tone controls**: brightness, contrast, gamma and inversion.
 - **Presets**: shipped with the app, editable in `presets.toml`, and copyable
   with `tramage init`.
@@ -35,6 +37,9 @@ without pixelation and can be edited, printed or plotted.
 | `crates/tramage` | `tramage`, the command line interface |
 | `crates/tramage-gui` | `tramage-gui`, the iced desktop interface |
 
+See `docs/index.md` for the documentation index and `docs/architecture.md` for the
+design.
+
 The bundled JetBrains Mono Bold font used by Glyph mode is licensed under the
 SIL Open Font License 1.1; see
 `crates/tramage-core/assets/JetBrainsMono-OFL.txt`.
@@ -45,8 +50,8 @@ SIL Open Font License 1.1; see
 cargo build --release
 ```
 
-Binaries are written to `target/release/tramage` and
-`target/release/tramage-gui`.
+This writes the `tramage` and `tramage-gui` binaries to Cargo's release target
+directory.
 
 ## Platforms
 
@@ -133,65 +138,9 @@ Without `--open`, the GUI starts empty and the Open image and Open mesh buttons 
 
 ## Configuration
 
-Program settings and presets are separate files. From lowest to highest
-precedence:
+Program settings (`config.toml`) and presets (`presets.toml`) are separate. They load from built-in presets, project defaults in `./defaults/`, user settings, then explicit `--config` and `--presets` paths, with later layers winning. See the [configuration reference](docs/config.md) for platform locations, all keys and defaults, accepted theme names, and preset validation rules.
 
-1. Built-in presets, compiled into the tool.
-2. Project defaults in `./defaults/`: `config.toml` and `presets.toml`.
-3. User settings:
-   - Linux: `$XDG_CONFIG_HOME/tramage/`, usually `~/.config/tramage/`
-   - macOS: `~/Library/Application Support/tramage/`
-   - Windows: `%APPDATA%\tramage\config\`
-4. Explicit `--config PATH` and `--presets PATH`.
-
-Later layers win, so personal settings override the project defaults. Run
-`tramage init` to write a `defaults/` baseline from the built-ins; use
-`--force` to replace an existing one. A preset is a patch over the built-in
-defaults, so it only lists what differs:
-
-```toml
-# defaults/presets.toml
-[presets.blueprint]
-style = "lines"
-cell_size = 5.0
-angle = 0.0
-foreground = "#1b4f9c"
-```
-
-The family is implied by `style` and is not stored. The Palette family's output
-palette is `color_set` (`ink`, `mono`, `game-boy`, `cga`, `pico8`, `auto`). The
-old `palette` key is not accepted; `tramage preset check` reports stale keys
-and fields ignored by the preset's family.
-
-Program settings live in `config.toml`:
-
-```toml
-# defaults/config.toml
-default_preset = "classic"
-
-[gui]
-theme = "dark"
-```
-
-The GUI theme defaults to the neutral `dark`. Other built-in iced themes are
-accepted (`light`, `tokyo-night`, `nord`, `dracula`, the Solarized, Gruvbox and
-Catppuccin families, Kanagawa, Moonfly, Nightfly, Oxocarbon and Ferra). A
-neutral dark surround avoids colour shifts when judging the preview; an unknown
-name warns and keeps the previous theme.
-
-`cell_size` is in pixels at the 720 px reference long side. Canvases larger than that scale the cell up automatically, so a preset keeps the same number of dots across the image instead of turning into a finer pattern.
-
-Set `crop = true` (optionally with `crop_margin = 8.0`) on a preset to trim the canvas to the ink bounding box. Canvas Width/Height describe the pre-crop canvas, and the crop happens after halftoning, so the pattern is unchanged.
-
-Colors are hex strings (`#rrggbb` or `#rrggbbaa`, and `none` for transparent).
-
-- `tramage init [--force] [--dir defaults]` writes a project baseline.
-- `tramage preset path` prints all locations and the save target.
-- `tramage preset save NAME` writes to the user `presets.toml`; add
-  `--project` to write to `./defaults/presets.toml`.
-- `tramage preset check` reports unknown keys and keys ignored by the family.
-- `--config PATH` and `--presets PATH` replace the user and project layers for
-  that category. A missing explicit file is an error.
+Run `tramage init` to write a `defaults/` baseline from the built-ins; use `--force` to replace an existing baseline. A preset is a patch over the built-in defaults, so it only lists what differs. Manage presets with `tramage preset list`, `show NAME`, `check`, `save NAME` and `path`; add `--project` to `preset save` to write `./defaults/presets.toml`.
 
 ## Development
 
@@ -206,17 +155,15 @@ Linux, Windows and macOS for every push and pull request.
 
 ## Website
 
-The project site is generated by `scripts/build_site.py` from `README.md` and
-the latest GitHub release:
+The project site is generated by `scripts/build_site.py` from `README.md`, the
+latest GitHub release, and the mdBook documentation in `docs/`:
 
 ```sh
 pip install -r website/requirements.txt
 python3 scripts/build_site.py
 ```
 
-It needs the Python `Markdown` package. GitHub Pages deployment is
+It needs `mdbook` and the Python `Markdown` package. GitHub Pages deployment is
 handled by `.github/workflows/deploy-pages.yml` on every push to `master`, on a
 published release, and on manual dispatch. Enable it once under repository
 Settings, Pages, Source: GitHub Actions.
-
-Sample inputs live in `data/` and generated output goes to `results/`.

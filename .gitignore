@@ -18,7 +18,7 @@ config.local.toml
 *.swp
 .DS_Store
 
-agent_artifacts
+artifacts
 
 # Python bytecode
 __pycache__/
