@@ -71,7 +71,7 @@ DESCRIPTION = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build the Tramage project site.")
-    parser.add_argument("--repo", default="apanoush/halftone", help="GitHub owner/repo")
+    parser.add_argument("--repo", default="apanoush/tramage", help="GitHub owner/repo")
     parser.add_argument(
         "--output", default="site", help="output directory, relative to the repo root"
     )

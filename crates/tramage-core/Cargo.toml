@@ -4,7 +4,14 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "Tramage conversion engine: images and 3D meshes to vector SVG"
+keywords = ["halftone", "svg", "dithering", "image", "vector"]
+categories = ["graphics", "multimedia", "rendering"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 # PNG/JPEG export. Pulls in resvg; library users that only need SVG can leave

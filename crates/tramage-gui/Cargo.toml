@@ -4,9 +4,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "Desktop interface for the tramage engine"
-repository="https://github.com/apanoush/halftone"
-authors= ["aa-p"]
+authors = ["aa-p"]
+keywords = ["halftone", "svg", "dithering", "image", "gui"]
+categories = ["gui", "graphics", "multimedia"]
 
 [package.metadata.wix]
 upgrade-guid = "3D53AC66-2B7C-484F-9454-0D79BEB331ED"

@@ -10,5 +10,5 @@ create-missing = false
 [output.html]
 default-theme = "light"
 preferred-dark-theme = "navy"
-git-repository-url = "https://github.com/apanoush/halftone"
-edit-url-template = "https://github.com/apanoush/halftone/edit/master/docs/{path}"
+git-repository-url = "https://github.com/apanoush/tramage"
+edit-url-template = "https://github.com/apanoush/tramage/edit/master/docs/{path}"

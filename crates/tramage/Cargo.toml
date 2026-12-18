@@ -4,9 +4,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "Command line interface for the tramage engine"
-repository="https://github.com/apanoush/halftone"
-authors= ["aa-p"]
+authors = ["aa-p"]
+keywords = ["halftone", "svg", "image", "cli", "vector"]
+categories = ["command-line-utilities", "graphics"]
 
 [package.metadata.wix]
 upgrade-guid = "C6F15B46-A031-4048-9488-BEAA729332A6"
