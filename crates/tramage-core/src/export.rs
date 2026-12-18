@@ -96,11 +96,23 @@ mod tests {
 
     #[test]
     fn empty_canvas_is_an_error() {
-        assert!(render(SVG, 0, 4, Format::Png, Rgba::WHITE).is_err());
+        let error = render(SVG, 0, 4, Format::Png, Rgba::WHITE).unwrap_err();
+        assert!(matches!(error, Error::Export(_)));
+    }
+
+    #[test]
+    fn zero_size_svg_is_an_error() {
+        let svg =
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 0 0"/>"#;
+        let error = render(svg, 4, 4, Format::Png, Rgba::WHITE).unwrap_err();
+        assert!(matches!(error, Error::Export(_)));
+        assert!(error.to_string().contains("size"), "{error}");
     }
 
     #[test]
     fn broken_svg_is_an_error() {
-        assert!(render("not svg", 4, 4, Format::Png, Rgba::WHITE).is_err());
+        let error = render("not svg", 4, 4, Format::Png, Rgba::WHITE).unwrap_err();
+        assert!(matches!(error, Error::Export(_)));
+        assert!(error.to_string().contains("invalid SVG"), "{error}");
     }
 }

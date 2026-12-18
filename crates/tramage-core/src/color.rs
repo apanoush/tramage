@@ -130,4 +130,10 @@ mod tests {
         let c = Rgba::new(1, 2, 3, 4);
         assert_eq!(Rgba::from_hex(&c.to_hex()), Some(c));
     }
+
+    #[test]
+    fn displays_as_hex() {
+        assert_eq!(Rgba::rgb(1, 2, 3).to_string(), "#010203");
+        assert_eq!(Rgba::new(1, 2, 3, 4).to_string(), "#01020304");
+    }
 }

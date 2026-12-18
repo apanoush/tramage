@@ -682,6 +682,56 @@ fn parse_vec3(raw: &str) -> Result<[f32; 3]> {
 mod tests {
     use super::*;
 
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tramage-cli-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_ppm(path: &Path) {
+        let mut text = String::from("P3\n4 4\n255\n");
+        for y in 0..4 {
+            for x in 0..4 {
+                if (x + y) % 2 == 0 {
+                    text.push_str("0 0 0 ");
+                } else {
+                    text.push_str("255 255 255 ");
+                }
+            }
+            text.push('\n');
+        }
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn write_obj(path: &Path) {
+        std::fs::write(path, "v -1 -1 -1\nv 1 -1 -1\nv 0 1 -1\nf 1 2 3\n").unwrap();
+    }
+
+    fn empty_config(dir: &Path) -> (PathBuf, PathBuf) {
+        let config = dir.join("config.toml");
+        let presets = dir.join("presets.toml");
+        std::fs::write(&config, "").unwrap();
+        std::fs::write(&presets, "").unwrap();
+        (config, presets)
+    }
+
+    fn common_args(config: &Path, presets: &Path) -> CommonArgs {
+        CommonArgs {
+            output: None,
+            preset: None,
+            config: Some(config.to_path_buf()),
+            presets: Some(presets.to_path_buf()),
+            width: Some(32),
+            height: Some(32),
+            dry_run: false,
+            overrides: SettingsOverrides {
+                cell_size: Some(4.0),
+                ..SettingsOverrides::default()
+            },
+        }
+    }
+
     #[test]
     fn crop_overrides_apply_to_settings() {
         let mut settings = HalftoneSettings::default();
@@ -716,5 +766,492 @@ mod tests {
             output_path(Path::new("photo.ppm"), Some(Path::new("custom.png"))),
             PathBuf::from("custom.png")
         );
+    }
+
+    #[test]
+    fn parse_vec3_accepts_and_rejects_inputs() {
+        assert_eq!(parse_vec3("1, 2.5, -3").unwrap(), [1.0, 2.5, -3.0]);
+        let error = parse_vec3("1,2").unwrap_err();
+        assert!(error.to_string().contains("three comma-separated"));
+        let error = parse_vec3("1, nope, 3").unwrap_err();
+        assert!(error.to_string().contains("is not a number"));
+    }
+
+    #[test]
+    fn output_format_follows_the_extension_case_insensitively() {
+        assert_eq!(
+            OutputFormat::from_path(Path::new("a.svg")),
+            OutputFormat::Svg
+        );
+        assert_eq!(
+            OutputFormat::from_path(Path::new("a.PNG")),
+            OutputFormat::Png
+        );
+        assert_eq!(
+            OutputFormat::from_path(Path::new("a.jpg")),
+            OutputFormat::Jpeg
+        );
+        assert_eq!(
+            OutputFormat::from_path(Path::new("a.jpeg")),
+            OutputFormat::Jpeg
+        );
+        assert_eq!(
+            OutputFormat::from_path(Path::new("a.txt")),
+            OutputFormat::Svg
+        );
+        assert_eq!(
+            OutputFormat::from_path(Path::new("noext")),
+            OutputFormat::Svg
+        );
+    }
+
+    #[test]
+    fn argument_conversions_cover_every_value() {
+        let styles = [
+            (StyleArg::Circle, PatternStyle::Circle),
+            (StyleArg::Square, PatternStyle::Square),
+            (StyleArg::Diamond, PatternStyle::Diamond),
+            (StyleArg::Ellipse, PatternStyle::Ellipse),
+            (StyleArg::Cross, PatternStyle::Cross),
+            (StyleArg::Lines, PatternStyle::Lines),
+            (StyleArg::Crosshatch, PatternStyle::Crosshatch),
+            (StyleArg::Ordered, PatternStyle::Ordered),
+            (StyleArg::FloydSteinberg, PatternStyle::FloydSteinberg),
+            (StyleArg::Riemersma, PatternStyle::Riemersma),
+            (StyleArg::Atkinson, PatternStyle::Atkinson),
+            (StyleArg::Ramp, PatternStyle::Ramp),
+        ];
+        for (arg, expected) in styles {
+            assert_eq!(PatternStyle::from(arg), expected);
+        }
+        let color_sets = [
+            (ColorSetArg::Ink, ColorSet::Ink),
+            (ColorSetArg::Mono, ColorSet::Mono),
+            (ColorSetArg::GameBoy, ColorSet::GameBoy),
+            (ColorSetArg::Cga, ColorSet::Cga),
+            (ColorSetArg::Pico8, ColorSet::Pico8),
+            (ColorSetArg::Auto, ColorSet::Auto),
+        ];
+        for (arg, expected) in color_sets {
+            assert_eq!(ColorSet::from(arg), expected);
+        }
+        let shapes = [
+            (ShapeArg::Circle, DotShape::Circle),
+            (ShapeArg::Square, DotShape::Square),
+            (ShapeArg::Diamond, DotShape::Diamond),
+            (ShapeArg::Ellipse, DotShape::Ellipse),
+            (ShapeArg::Cross, DotShape::Cross),
+        ];
+        for (arg, expected) in shapes {
+            assert_eq!(DotShape::from(arg), expected);
+        }
+        let modes = [
+            (ColorModeArg::Mono, ColorMode::Mono),
+            (ColorModeArg::Cmyk, ColorMode::Cmyk),
+        ];
+        for (arg, expected) in modes {
+            assert_eq!(ColorMode::from(arg), expected);
+        }
+    }
+
+    #[test]
+    fn settings_overrides_apply_every_field() {
+        let mut settings = HalftoneSettings::default();
+        SettingsOverrides {
+            style: Some(StyleArg::Square),
+            color_set: Some(ColorSetArg::GameBoy),
+            cell_size: Some(8.0),
+            dot_shape: Some(ShapeArg::Cross),
+            angle: Some(30.0),
+            invert: true,
+            no_invert: false,
+            contrast: Some(1.2),
+            brightness: Some(0.1),
+            gamma: Some(1.1),
+            color_mode: Some(ColorModeArg::Cmyk),
+            fg: Some(Rgba::rgb(1, 2, 3)),
+            bg: Some(Rgba::new(255, 255, 255, 128)),
+            max_dot_scale: Some(1.3),
+            bayer_size: Some(8),
+            crop: true,
+            no_crop: false,
+            crop_margin: Some(4.0),
+        }
+        .apply(&mut settings);
+        assert_eq!(settings.style, PatternStyle::Cross);
+        assert_eq!(settings.color_set, ColorSet::GameBoy);
+        assert_eq!(settings.cell_size, 8.0);
+        assert_eq!(settings.angle, 30.0);
+        assert!(settings.invert);
+        assert_eq!(settings.contrast, 1.2);
+        assert_eq!(settings.brightness, 0.1);
+        assert_eq!(settings.gamma, 1.1);
+        assert_eq!(settings.color_mode, ColorMode::Cmyk);
+        assert_eq!(settings.foreground, Rgba::rgb(1, 2, 3));
+        assert_eq!(settings.background, Rgba::new(255, 255, 255, 128));
+        assert_eq!(settings.max_dot_scale, 1.3);
+        assert_eq!(settings.bayer_size, 8);
+        assert!(settings.crop);
+        assert_eq!(settings.crop_margin, 4.0);
+
+        SettingsOverrides {
+            invert: true,
+            no_invert: true,
+            crop: true,
+            no_crop: true,
+            ..SettingsOverrides::default()
+        }
+        .apply(&mut settings);
+        assert!(!settings.invert);
+        assert!(!settings.crop);
+
+        let mut lines = HalftoneSettings {
+            style: PatternStyle::Lines,
+            ..HalftoneSettings::default()
+        };
+        SettingsOverrides {
+            dot_shape: Some(ShapeArg::Cross),
+            ..SettingsOverrides::default()
+        }
+        .apply(&mut lines);
+        assert_eq!(lines.style, PatternStyle::Lines);
+    }
+
+    #[test]
+    fn camera_args_apply_and_reject_bad_values() {
+        let mut camera = Camera::default();
+        CameraArgs {
+            rot: Some("10, 20, 30".to_string()),
+            zoom: Some(2.0),
+            light: Some("1, 2, 3".to_string()),
+            ambient: Some(0.5),
+            fov: Some(60.0),
+        }
+        .apply(&mut camera)
+        .unwrap();
+        assert_eq!(camera.rotation, [10.0, 20.0, 30.0]);
+        assert_eq!(camera.zoom, 2.0);
+        assert_eq!(camera.light, [1.0, 2.0, 3.0]);
+        assert_eq!(camera.ambient, 0.5);
+        assert_eq!(camera.fov, 60.0);
+
+        let error = CameraArgs {
+            rot: Some("1,2".to_string()),
+            ..CameraArgs::default()
+        }
+        .apply(&mut camera)
+        .unwrap_err();
+        assert!(error.to_string().contains("invalid --rot"));
+        let error = CameraArgs {
+            light: Some("a,b,c".to_string()),
+            ..CameraArgs::default()
+        }
+        .apply(&mut camera)
+        .unwrap_err();
+        assert!(error.to_string().contains("invalid --light"));
+    }
+
+    #[test]
+    fn path_label_and_warnings_handle_both_cases() {
+        assert_eq!(path_label(None), "<none>");
+        assert_eq!(
+            path_label(Some(Path::new("/tmp/custom.toml"))),
+            "/tmp/custom.toml"
+        );
+        print_warnings(&AppConfig::default());
+        let mut config = AppConfig::default();
+        config.warnings.push("example".to_string());
+        print_warnings(&config);
+    }
+
+    #[test]
+    fn resolve_settings_applies_overrides_and_validates() {
+        let dir = temp_dir("resolve");
+        let (config_path, presets_path) = empty_config(&dir);
+        let mut common = common_args(&config_path, &presets_path);
+        let (settings, cfg) = resolve_settings(&common).unwrap();
+        assert_eq!((settings.width, settings.height), (Some(32), Some(32)));
+        assert_eq!(settings.cell_size, 4.0);
+        assert_eq!(cfg.default_preset, "classic");
+
+        common.preset = Some("ink".to_string());
+        common.width = None;
+        common.height = None;
+        let (settings, _) = resolve_settings(&common).unwrap();
+        assert_eq!(settings.style, PatternStyle::Lines);
+
+        common.preset = Some("missing".to_string());
+        let error = resolve_settings(&common).unwrap_err();
+        assert!(error.to_string().contains("unknown preset 'missing'"));
+
+        common.preset = None;
+        common.overrides.cell_size = Some(0.0);
+        let error = resolve_settings(&common).unwrap_err();
+        assert!(error.to_string().contains("cell_size"));
+    }
+
+    #[test]
+    fn run_init_writes_and_refuses_overwrite() {
+        let dir = temp_dir("init");
+        let output = dir.join("defaults");
+        run_init(InitArgs {
+            dir: output.clone(),
+            force: false,
+        })
+        .unwrap();
+        assert!(output.join("config.toml").exists());
+        assert!(output.join("presets.toml").exists());
+        let error = run_init(InitArgs {
+            dir: output.clone(),
+            force: false,
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("already exists"));
+        run_init(InitArgs {
+            dir: output,
+            force: true,
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn run_image_writes_svg_png_jpeg_and_honors_dry_run() {
+        let dir = temp_dir("image");
+        let (config, presets) = empty_config(&dir);
+        let input = dir.join("photo.ppm");
+        write_ppm(&input);
+
+        let dry = dir.join("dry.svg");
+        let mut common = common_args(&config, &presets);
+        common.output = Some(dry.clone());
+        common.dry_run = true;
+        run_image(ImageArgs {
+            input: input.clone(),
+            common,
+        })
+        .unwrap();
+        assert!(!dry.exists());
+
+        let svg = dir.join("nested/out.svg");
+        let mut common = common_args(&config, &presets);
+        common.output = Some(svg.clone());
+        run_image(ImageArgs {
+            input: input.clone(),
+            common,
+        })
+        .unwrap();
+        assert!(std::fs::read_to_string(&svg).unwrap().contains("<svg"));
+
+        run_image(ImageArgs {
+            input: input.clone(),
+            common: common_args(&config, &presets),
+        })
+        .unwrap();
+        assert!(dir.join("photo.tramage.svg").exists());
+
+        let png = dir.join("out.png");
+        let mut common = common_args(&config, &presets);
+        common.output = Some(png.clone());
+        run_image(ImageArgs {
+            input: input.clone(),
+            common,
+        })
+        .unwrap();
+        let bytes = std::fs::read(&png).unwrap();
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+
+        let jpeg = dir.join("out.jpeg");
+        let mut common = common_args(&config, &presets);
+        common.output = Some(jpeg.clone());
+        run_image(ImageArgs {
+            input: input.clone(),
+            common,
+        })
+        .unwrap();
+        let bytes = std::fs::read(&jpeg).unwrap();
+        assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
+
+        let error = run_image(ImageArgs {
+            input: dir.join("missing.ppm"),
+            common: common_args(&config, &presets),
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("rendering failed"));
+    }
+
+    #[test]
+    fn run_mesh_renders_and_rejects_bad_camera_or_mesh() {
+        let dir = temp_dir("mesh");
+        let (config, presets) = empty_config(&dir);
+        let input = dir.join("model.obj");
+        write_obj(&input);
+        let output = dir.join("mesh.svg");
+        let mut common = common_args(&config, &presets);
+        common.output = Some(output.clone());
+        run_mesh(MeshArgs {
+            input: input.clone(),
+            common,
+            camera: CameraArgs {
+                rot: Some("25,35,0".to_string()),
+                ..CameraArgs::default()
+            },
+        })
+        .unwrap();
+        assert!(std::fs::read_to_string(&output).unwrap().contains("<svg"));
+
+        let error = run_mesh(MeshArgs {
+            input: input.clone(),
+            common: common_args(&config, &presets),
+            camera: CameraArgs {
+                rot: Some("1,2".to_string()),
+                ..CameraArgs::default()
+            },
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("invalid --rot"));
+
+        let error = run_mesh(MeshArgs {
+            input: dir.join("missing.obj"),
+            common: common_args(&config, &presets),
+            camera: CameraArgs::default(),
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("rendering failed"));
+    }
+
+    #[test]
+    fn run_preset_covers_list_show_check_path_and_save() {
+        let dir = temp_dir("preset");
+        let (config, presets) = empty_config(&dir);
+        let check = |config: Option<PathBuf>, presets: Option<PathBuf>| {
+            run_preset(PresetArgs {
+                command: PresetCommand::Check { config, presets },
+            })
+        };
+        check(Some(config.clone()), Some(presets.clone())).unwrap();
+        run_preset(PresetArgs {
+            command: PresetCommand::List {
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap();
+        run_preset(PresetArgs {
+            command: PresetCommand::Show {
+                name: "classic".to_string(),
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap();
+        let error = run_preset(PresetArgs {
+            command: PresetCommand::Show {
+                name: "missing".to_string(),
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("unknown preset 'missing'"));
+
+        std::fs::write(
+            &presets,
+            "[presets.custom]\nstyle = \"circle\"\nunknown = 1\n",
+        )
+        .unwrap();
+        check(Some(config.clone()), Some(presets.clone())).unwrap();
+        run_preset(PresetArgs {
+            command: PresetCommand::List {
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap();
+        run_preset(PresetArgs {
+            command: PresetCommand::Show {
+                name: "custom".to_string(),
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap();
+
+        run_preset(PresetArgs {
+            command: PresetCommand::Path {
+                config: Some(config.clone()),
+                presets: Some(presets.clone()),
+            },
+        })
+        .unwrap();
+        run_preset(PresetArgs {
+            command: PresetCommand::Path {
+                config: None,
+                presets: None,
+            },
+        })
+        .unwrap();
+
+        let saved = dir.join("saved.toml");
+        run_preset(PresetArgs {
+            command: PresetCommand::Save {
+                name: "mine".to_string(),
+                presets: Some(saved.clone()),
+                project: false,
+                config: Some(config.clone()),
+                preset: Some("classic".to_string()),
+                overrides: SettingsOverrides {
+                    cell_size: Some(9.0),
+                    ..SettingsOverrides::default()
+                },
+            },
+        })
+        .unwrap();
+        let text = std::fs::read_to_string(&saved).unwrap();
+        assert!(text.contains("mine"), "{text}");
+        assert!(text.contains("cell_size"), "{text}");
+
+        run_preset(PresetArgs {
+            command: PresetCommand::Save {
+                name: "default-base".to_string(),
+                presets: Some(saved.clone()),
+                project: false,
+                config: Some(config.clone()),
+                preset: None,
+                overrides: SettingsOverrides::default(),
+            },
+        })
+        .unwrap();
+        let text = std::fs::read_to_string(&saved).unwrap();
+        assert!(text.contains("mine"), "{text}");
+        assert!(text.contains("default-base"), "{text}");
+
+        let error = run_preset(PresetArgs {
+            command: PresetCommand::Save {
+                name: "bad".to_string(),
+                presets: Some(saved.clone()),
+                project: false,
+                config: Some(config.clone()),
+                preset: Some("missing".to_string()),
+                overrides: SettingsOverrides::default(),
+            },
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("unknown base preset"));
+
+        let error = run_preset(PresetArgs {
+            command: PresetCommand::Save {
+                name: "bad".to_string(),
+                presets: Some(saved),
+                project: false,
+                config: Some(config),
+                preset: None,
+                overrides: SettingsOverrides {
+                    cell_size: Some(0.0),
+                    ..SettingsOverrides::default()
+                },
+            },
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("cell_size"));
     }
 }

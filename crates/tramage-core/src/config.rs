@@ -553,7 +553,9 @@ mod tests {
         assert!(presets.presets.contains_key("blueprint"));
         assert!(!presets.presets.contains_key("test"));
 
-        assert!(init_project(&dir, false).is_err());
+        let error = init_project(&dir, false).unwrap_err();
+        assert!(matches!(error, Error::Config(_)));
+        assert!(error.to_string().contains("already exists"));
         assert!(init_project(&dir, true).is_ok());
     }
 
@@ -705,8 +707,170 @@ mod tests {
     #[test]
     fn missing_explicit_file_is_an_error() {
         let dir = temp_dir("missing");
-        assert!(load(Some(&dir.join("absent.toml")), None).is_err());
-        assert!(load(None, Some(&dir.join("absent.toml"))).is_err());
+        let config_error = load(Some(&dir.join("absent.toml")), None).unwrap_err();
+        assert!(matches!(config_error, Error::Config(_)));
+        assert!(config_error.to_string().contains("config file not found"));
+        let presets_error = load(None, Some(&dir.join("absent.toml"))).unwrap_err();
+        assert!(matches!(presets_error, Error::Config(_)));
+        assert!(presets_error.to_string().contains("presets file not found"));
+    }
+
+    #[test]
+    fn audit_program_reports_bad_shapes_and_types() {
+        let path = Path::new("config.toml");
+        let mut warnings = Vec::new();
+        audit_program(path, &Value::Integer(1), &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("expected a table")));
+
+        warnings.clear();
+        let value: Value =
+            toml::from_str("default_preset = 7\nextra = 1\n[gui]\ntheme = 5\nother = 2\n").unwrap();
+        audit_program(path, &value, &mut warnings);
+        let text = warnings.join("\n");
+        assert!(text.contains("unknown key `extra`"), "{text}");
+        assert!(text.contains("`default_preset` must be a string"), "{text}");
+        assert!(text.contains("unknown key `gui.other`"), "{text}");
+        assert!(text.contains("`gui.theme` must be a string"), "{text}");
+
+        warnings.clear();
+        let value: Value = toml::from_str("gui = 3").unwrap();
+        audit_program(path, &value, &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("`gui` must be a table")));
+    }
+
+    #[test]
+    fn audit_presets_reports_malformed_tables() {
+        let path = Path::new("presets.toml");
+        let mut warnings = Vec::new();
+        audit_presets(path, &Value::Integer(1), &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("expected a table")));
+
+        warnings.clear();
+        let value: Value = toml::from_str("presets = 3").unwrap();
+        audit_presets(path, &value, &mut warnings);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("`presets` must be a table"))
+        );
+
+        warnings.clear();
+        let value: Value = toml::from_str("extra = 1").unwrap();
+        audit_presets(path, &value, &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("unknown top-level key")));
+
+        warnings.clear();
+        let value: Value = toml::from_str("bad = 3\n[presets]\nwrong = 4").unwrap();
+        audit_presets(path, &value, &mut warnings);
+        let text = warnings.join("\n");
+        assert!(text.contains("unknown top-level key `bad`"), "{text}");
+        assert!(text.contains("preset 'wrong' must be a table"), "{text}");
+    }
+
+    #[test]
+    fn audit_patch_reports_legacy_aliases_and_family_warnings() {
+        let path = Path::new("presets.toml");
+        let value: Value = toml::from_str(
+            r##"
+            [presets.legacy]
+            style = "dots"
+            dot_shape = "circle"
+            color_set = "game-boy"
+            bayer_size = 8
+            palette = "game-boy"
+            family = "dots"
+            mystery = 1
+
+            [presets.palette]
+            style = "ordered"
+            color_set = "game-boy"
+            angle = 30.0
+            max_dot_scale = 1.2
+            bayer_size = 4
+            color_mode = "cmyk"
+            foreground = "#000000"
+            dot_shape = "circle"
+
+            [presets.glyph]
+            style = "ramp"
+            angle = 12.0
+            color_set = "mono"
+            max_dot_scale = 1.2
+            bayer_size = 4
+            "##,
+        )
+        .unwrap();
+        let mut warnings = Vec::new();
+        audit_presets(path, &value, &mut warnings);
+        let text = warnings.join("\n");
+        for needle in [
+            "unknown key `mystery`",
+            "renamed to `color_set`",
+            "family is derived from `style`",
+            "legacy alias; use `circle`",
+            "`dot_shape` is deprecated",
+            "`color_set` is ignored for the Dots family",
+            "`bayer_size` only applies to Ordered",
+            "`angle` is ignored for the Palette family",
+            "`max_dot_scale` is ignored for the Palette family",
+            "`color_mode` is ignored when a color set is selected",
+            "`foreground` is ignored when a color set is selected",
+            "`dot_shape` is ignored for this family",
+            "`color_set` is ignored for the Glyph family",
+            "`max_dot_scale` is ignored for the Glyph family",
+            "`bayer_size` is ignored for the Glyph family",
+        ] {
+            assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+        }
+    }
+
+    #[test]
+    fn resolve_default_handles_empty_and_non_classic_presets() {
+        let mut empty = AppConfig {
+            default_preset: "missing".to_string(),
+            presets: BTreeMap::new(),
+            ..AppConfig::default()
+        };
+        resolve_default(&mut empty);
+        assert_eq!(empty.default_preset, "classic");
+        assert!(empty.warnings.iter().any(|w| w.contains("missing")));
+
+        let mut custom_presets = BTreeMap::new();
+        custom_presets.insert("only".to_string(), SettingsPatch::default());
+        let mut custom = AppConfig {
+            default_preset: "missing".to_string(),
+            presets: custom_presets,
+            ..AppConfig::default()
+        };
+        resolve_default(&mut custom);
+        assert_eq!(custom.default_preset, "only");
+    }
+
+    #[test]
+    fn describe_patch_and_save_target_help_callers() {
+        let patch = SettingsPatch {
+            cell_size: Some(9.0),
+            ..SettingsPatch::default()
+        };
+        let text = describe_patch(&patch).unwrap();
+        assert!(text.contains("cell_size"), "{text}");
+        let explicit = Path::new("/tmp/custom-presets.toml");
+        assert_eq!(save_target(Some(explicit)).unwrap(), explicit);
+        let default = save_target(None).unwrap();
+        assert_eq!(
+            default.file_name().and_then(|n| n.to_str()),
+            Some(PRESETS_FILE)
+        );
+        assert_eq!(project_defaults_dir(), PathBuf::from(PROJECT_DIR));
+        if let Some(path) = user_config_path() {
+            assert_eq!(path.file_name().and_then(|n| n.to_str()), Some(CONFIG_FILE));
+        }
+        if let Some(path) = user_presets_path() {
+            assert_eq!(
+                path.file_name().and_then(|n| n.to_str()),
+                Some(PRESETS_FILE)
+            );
+        }
     }
 
     #[test]

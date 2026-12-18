@@ -229,4 +229,31 @@ mod tests {
             assert!(max_x <= 16.0);
         }
     }
+
+    #[test]
+    fn zero_sized_map_produces_no_glyphs() {
+        let empty = CoverageMap::new(0, 0, Vec::new());
+        assert!(render(&empty, 4.0).is_empty());
+    }
+
+    #[test]
+    fn flattener_deduplicates_points_and_flattens_curves() {
+        let mut flattener = Flattener::default();
+        flattener.move_to(0.0, 0.0);
+        flattener.line_to(0.0, 0.0);
+        flattener.curve_to(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+        flattener.quad_to(4.0, 3.0, 2.0, 1.0);
+        flattener.close();
+        let outline = flattener.finish();
+        assert_eq!(outline.len(), 1);
+        assert!(outline[0].len() > 2);
+    }
+
+    #[test]
+    fn flattener_drops_a_single_point_contour() {
+        let mut flattener = Flattener::default();
+        flattener.move_to(1.0, 2.0);
+        flattener.close();
+        assert!(flattener.finish().is_empty());
+    }
 }

@@ -231,4 +231,21 @@ mod tests {
     fn unknown_preset_is_none() {
         assert!(AppConfig::default().resolve("does-not-exist").is_none());
     }
+
+    #[test]
+    fn with_overrides_changes_the_default_and_replaces_presets() {
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "classic".to_string(),
+            SettingsPatch {
+                cell_size: Some(9.0),
+                ..SettingsPatch::default()
+            },
+        );
+        overrides.insert("extra".to_string(), SettingsPatch::default());
+        let config = AppConfig::default().with_overrides(Some("extra".to_string()), overrides);
+        assert_eq!(config.default_preset, "extra");
+        assert_eq!(config.resolve("classic").unwrap().cell_size, 9.0);
+        assert!(config.resolve("extra").is_some());
+    }
 }

@@ -212,4 +212,36 @@ mod tests {
         let b = rasterize(&cube(), &camera, 32, 32);
         assert_ne!(a, b);
     }
+
+    #[test]
+    fn ignores_invalid_degenerate_and_zero_light_inputs() {
+        let mesh = Mesh {
+            positions: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]],
+            indices: vec![[0, 1, 2], [0, 1, 9], [0, 0, 0]],
+        };
+        let camera = Camera {
+            light: [0.0, 0.0, 0.0],
+            ..Camera::default()
+        };
+        let raster = rasterize(&mesh, &camera, 32, 32);
+        assert!(raster.data.chunks_exact(4).any(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn extreme_zoom_and_narrow_fov_do_not_panic() {
+        for camera in [
+            Camera {
+                zoom: 1_000_000.0,
+                ..Camera::default()
+            },
+            Camera {
+                fov: 10.0,
+                zoom: 0.05,
+                ..Camera::default()
+            },
+        ] {
+            let raster = rasterize(&cube(), &camera, 16, 16);
+            assert_eq!(raster.data.len(), 16 * 16 * 4);
+        }
+    }
 }

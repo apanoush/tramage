@@ -241,4 +241,92 @@ mod tests {
             other => panic!("unexpected source: {other:?}"),
         }
     }
+
+    #[test]
+    fn none_source_has_no_dimensions_or_job() {
+        let source = LoadedSource::None;
+        assert!(!source.is_loaded());
+        assert!(!source.is_mesh());
+        assert_eq!(source.dimensions(), None);
+        assert!(
+            build_job(
+                &source,
+                &HalftoneSettings::default(),
+                &Camera::default(),
+                None
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn image_dimensions_are_reported() {
+        let source = image(320, 120);
+        assert!(source.is_loaded());
+        assert!(!source.is_mesh());
+        assert_eq!(source.dimensions(), Some((320, 120)));
+    }
+
+    #[test]
+    fn mesh_dimensions_default_to_squares() {
+        assert_eq!(mesh_dimensions(Some(64), Some(32)), (64, 32));
+        assert_eq!(mesh_dimensions(Some(64), None), (64, 64));
+        assert_eq!(mesh_dimensions(None, Some(32)), (32, 32));
+        assert_eq!(
+            mesh_dimensions(None, None),
+            (MESH_DEFAULT_SIZE, MESH_DEFAULT_SIZE)
+        );
+    }
+
+    #[test]
+    fn mesh_source_builds_preview_and_export_jobs() {
+        let source = LoadedSource::mesh(Mesh {
+            positions: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]],
+            indices: vec![[0, 1, 2]],
+        });
+        assert!(source.is_loaded());
+        assert!(source.is_mesh());
+        assert_eq!(source.dimensions(), None);
+
+        let settings = HalftoneSettings {
+            width: Some(64),
+            height: None,
+            ..HalftoneSettings::default()
+        };
+        let preview = build_job(&source, &settings, &Camera::default(), Some(32)).unwrap();
+        assert_eq!(
+            (preview.settings.width, preview.settings.height),
+            (Some(32), Some(32))
+        );
+        match preview.source {
+            Source::Raster(raster) => {
+                assert_eq!((raster.width, raster.height), (32, 32));
+                assert!(raster.data.chunks_exact(4).any(|p| p[3] == 255));
+            }
+            other => panic!("unexpected source: {other:?}"),
+        }
+
+        let export = build_job(&source, &settings, &Camera::default(), None).unwrap();
+        assert_eq!(
+            (export.settings.width, export.settings.height),
+            (Some(64), Some(64))
+        );
+        match export.source {
+            Source::Raster(raster) => assert_eq!((raster.width, raster.height), (64, 64)),
+            other => panic!("unexpected source: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn loads_mesh_files_and_reports_missing_sources() {
+        let dir = std::env::temp_dir().join(format!("tramage-source-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let obj = dir.join("triangle.obj");
+        std::fs::write(&obj, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+        let mesh = load_mesh(&obj).unwrap();
+        assert_eq!(mesh.triangle_count(), 1);
+        assert!(load_mesh(&dir.join("missing.obj")).is_err());
+        assert!(load_image(&dir.join("missing.ppm")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -563,7 +563,9 @@ mod tests {
             crop_margin: -1.0,
             ..HalftoneSettings::default()
         };
-        assert!(settings.validate().is_err());
+        let error = settings.validate().unwrap_err();
+        assert!(matches!(error, Error::Settings(_)));
+        assert!(error.to_string().contains("crop_margin"));
     }
 
     #[test]
@@ -588,7 +590,97 @@ mod tests {
             cell_size: 0.0,
             ..HalftoneSettings::default()
         };
-        assert!(settings.validate().is_err());
+        let error = settings.validate().unwrap_err();
+        assert!(matches!(error, Error::Settings(_)));
+        assert!(error.to_string().contains("cell_size"));
+    }
+
+    #[test]
+    fn rejects_out_of_range_validation_fields() {
+        let cases = [
+            (
+                "contrast",
+                HalftoneSettings {
+                    contrast: 0.0,
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "gamma",
+                HalftoneSettings {
+                    gamma: 0.0,
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "max_dot_scale",
+                HalftoneSettings {
+                    max_dot_scale: 0.01,
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "bayer_size",
+                HalftoneSettings {
+                    bayer_size: 16,
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "crop_margin",
+                HalftoneSettings {
+                    crop_margin: f32::NAN,
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "width",
+                HalftoneSettings {
+                    width: Some(0),
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "width",
+                HalftoneSettings {
+                    width: Some(16_385),
+                    ..HalftoneSettings::default()
+                },
+            ),
+            (
+                "height",
+                HalftoneSettings {
+                    height: Some(0),
+                    ..HalftoneSettings::default()
+                },
+            ),
+        ];
+        for (field, settings) in cases {
+            let error = settings.validate().unwrap_err();
+            assert!(matches!(error, Error::Settings(_)), "{field}");
+            assert!(error.to_string().contains(field), "{field}: {error}");
+        }
+    }
+
+    #[test]
+    fn dot_shape_and_color_mode_round_trip_through_text() {
+        for shape in [
+            DotShape::Circle,
+            DotShape::Square,
+            DotShape::Diamond,
+            DotShape::Ellipse,
+            DotShape::Cross,
+        ] {
+            assert_eq!(shape.to_string().parse::<DotShape>().unwrap(), shape);
+        }
+        assert_eq!("SQUARE".parse::<DotShape>().unwrap(), DotShape::Square);
+        assert!("unknown".parse::<DotShape>().is_err());
+
+        for mode in [ColorMode::Mono, ColorMode::Cmyk] {
+            assert_eq!(mode.to_string().parse::<ColorMode>().unwrap(), mode);
+        }
+        assert_eq!("monochrome".parse::<ColorMode>().unwrap(), ColorMode::Mono);
+        assert!("unknown".parse::<ColorMode>().is_err());
     }
 
     #[test]

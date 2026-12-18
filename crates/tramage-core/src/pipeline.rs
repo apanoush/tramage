@@ -355,6 +355,17 @@ mod tests {
     }
 
     #[test]
+    fn mesh_canvas_defaults_to_square() {
+        assert_eq!(mesh_canvas(Some(100), Some(80)), (100, 80));
+        assert_eq!(mesh_canvas(Some(100), None), (100, 100));
+        assert_eq!(mesh_canvas(None, Some(80)), (80, 80));
+        assert_eq!(
+            mesh_canvas(None, None),
+            (MESH_DEFAULT_SIZE, MESH_DEFAULT_SIZE)
+        );
+    }
+
+    #[test]
     fn all_styles_render() {
         for style in [
             crate::settings::PatternStyle::Circle,

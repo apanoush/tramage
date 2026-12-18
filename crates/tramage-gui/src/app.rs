@@ -1370,6 +1370,13 @@ mod tests {
         LoadedSource::image(Arc::new(source::LoadedImage::new(raster)))
     }
 
+    fn sample_mesh() -> Mesh {
+        Mesh {
+            positions: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]],
+            indices: vec![[0, 1, 2]],
+        }
+    }
+
     /// A white canvas with a black square in the middle.
     fn framed(size: u32, inner: u32) -> Raster {
         let mut raster = Raster::new(size, size);
@@ -1963,5 +1970,297 @@ mod tests {
             path,
         ));
         assert!(outcome.error.is_some());
+    }
+
+    #[test]
+    fn mesh_loading_and_dragging_update_state() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.source = LoadedSource::mesh(sample_mesh());
+        let _ = app.update(Message::PreviewPressed);
+        assert!(app.dragging);
+        let _ = app.update(Message::PreviewMoved(Point::new(10.0, 10.0)));
+        assert_eq!(app.last_point, Some(Point::new(10.0, 10.0)));
+        let start = app.camera.rotation;
+        let _ = app.update(Message::PreviewMoved(Point::new(15.0, 8.0)));
+        assert!((app.camera.rotation[1] - (start[1] + 2.0)).abs() < 1e-4);
+        assert!((app.camera.rotation[0] - (start[0] + 0.8)).abs() < 1e-4);
+        assert_eq!(
+            app.param_text[Param::RotY.index()],
+            format_number(app.camera.rotation[1])
+        );
+        let _ = app.update(Message::PreviewReleased);
+        assert!(!app.dragging);
+        assert_eq!(app.last_point, None);
+        let stopped = app.camera.rotation;
+        let _ = app.update(Message::PreviewMoved(Point::new(50.0, 50.0)));
+        assert_eq!(app.camera.rotation, stopped);
+
+        app.loading = true;
+        app.load_id = 3;
+        let _ = app.update(Message::MeshLoaded(
+            3,
+            PathBuf::from("model.obj"),
+            Ok(sample_mesh()),
+        ));
+        assert!(app.source.is_mesh());
+        assert!(!app.loading);
+        assert_eq!(app.source_label, "model.obj");
+        assert!(app.error.is_none());
+        assert!(app.fast_in_flight);
+
+        app.loading = true;
+        app.load_id = 4;
+        let _ = app.update(Message::MeshLoaded(
+            3,
+            PathBuf::from("old.obj"),
+            Ok(sample_mesh()),
+        ));
+        assert!(app.loading);
+        let _ = app.update(Message::MeshLoaded(
+            4,
+            PathBuf::from("bad.obj"),
+            Err("bad mesh".to_string()),
+        ));
+        assert!(!app.loading);
+        assert_eq!(app.error.as_deref(), Some("bad mesh"));
+    }
+
+    #[test]
+    fn chosen_paths_start_loads_and_none_is_ignored() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        let _ = app.update(Message::ImageChosen(None));
+        let _ = app.update(Message::MeshChosen(None));
+        assert!(!app.loading);
+
+        let _ = app.update(Message::ImageChosen(Some(PathBuf::from("photo.png"))));
+        assert!(app.loading);
+        let first_id = app.load_id;
+        assert!(first_id > 0);
+        let _ = app.update(Message::MeshChosen(Some(PathBuf::from("model.obj"))));
+        assert_eq!(app.load_id, first_id + 1);
+        assert!(app.loading);
+
+        // These construct picker tasks without running a native dialog.
+        let _ = app.update(Message::OpenImage);
+        let _ = app.update(Message::OpenMesh);
+    }
+
+    #[test]
+    fn dimension_style_and_color_messages_update_settings() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.source = loaded_source(solid(0, 32));
+        let _ = app.update(Message::WidthChanged("120".to_string()));
+        assert_eq!(app.settings.width, Some(120));
+        assert_eq!(app.width_text, "120");
+        assert!(app.preset_name.is_none());
+        let _ = app.update(Message::WidthChanged(String::new()));
+        assert_eq!(app.settings.width, None);
+        let _ = app.update(Message::HeightChanged("not-a-number".to_string()));
+        assert_eq!(app.settings.height, None);
+        let _ = app.update(Message::HeightChanged(" 64 ".to_string()));
+        assert_eq!(app.settings.height, Some(64));
+
+        let _ = app.update(Message::StyleSelected(PatternStyle::Square));
+        assert_eq!(app.settings.style, PatternStyle::Square);
+        let _ = app.update(Message::ColorModeSelected(ColorMode::Cmyk));
+        assert_eq!(app.settings.color_mode, ColorMode::Cmyk);
+        let _ = app.update(Message::BayerSizeSelected(8));
+        assert_eq!(app.settings.bayer_size, 8);
+        let _ = app.update(Message::InvertToggled(true));
+        assert!(app.settings.invert);
+        let _ = app.update(Message::BackgroundChanged("#ffffff".to_string()));
+        assert_eq!(app.settings.background, Rgba::WHITE);
+        let _ = app.update(Message::BackgroundChanged("bad".to_string()));
+        assert_eq!(app.settings.background, Rgba::WHITE);
+        let _ = app.update(Message::PresetNameChanged("draft".to_string()));
+        assert_eq!(app.preset_field, "draft");
+    }
+
+    #[test]
+    fn export_messages_track_state_and_errors() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.source = loaded_source(solid(0, 16));
+        let path = std::env::temp_dir().join(format!("tramage-flow-{}.svg", std::process::id()));
+        let _ = app.update(Message::ExportChosen(None, false));
+        assert!(!app.exporting);
+        let _ = app.update(Message::ExportChosen(Some(path.clone()), true));
+        assert!(app.exporting);
+        assert!(app.error.is_none());
+        let _ = app.update(Message::ExportChosen(Some(path), false));
+        assert!(app.exporting);
+        let _ = app.update(Message::ExportReady(ExportOutcome {
+            status: "done".to_string(),
+            error: None,
+        }));
+        assert!(!app.exporting);
+        assert_eq!(app.status, "done");
+        assert!(app.error.is_none());
+        let _ = app.update(Message::ExportChosen(None, false));
+        assert!(!app.exporting);
+        let _ = app.update(Message::ExportReady(ExportOutcome {
+            status: String::new(),
+            error: Some("failed".to_string()),
+        }));
+        assert_eq!(app.error.as_deref(), Some("failed"));
+    }
+
+    #[test]
+    fn preview_errors_keep_the_visible_image() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.preview = Some(tiny_preview());
+        app.preview_quality = Some(PreviewQuality::Fast);
+        app.preview_revision = app.revision;
+        app.status = "ok".to_string();
+        app.exact_in_flight = true;
+        app.finish_preview(
+            app.revision,
+            PreviewQuality::Exact,
+            PreviewOutcome {
+                preview: None,
+                status: String::new(),
+                error: Some("render failed".to_string()),
+            },
+        );
+        assert!(!app.exact_in_flight);
+        assert_eq!(app.error.as_deref(), Some("render failed"));
+        assert!(app.preview.is_some());
+        assert_eq!(app.status, "ok");
+
+        let settings = HalftoneSettings {
+            cell_size: 0.0,
+            ..HalftoneSettings::default()
+        };
+        let job = source::build_job(
+            &loaded_source(solid(0, 8)),
+            &settings,
+            &Camera::default(),
+            Some(PREVIEW_MAX),
+        )
+        .unwrap();
+        let outcome = iced::futures::executor::block_on(render_preview(job));
+        assert!(outcome.preview.is_none());
+        assert!(outcome.error.is_some());
+    }
+
+    #[test]
+    fn export_svg_reports_missing_source_and_render_errors() {
+        let none = iced::futures::executor::block_on(export_svg(
+            LoadedSource::None,
+            HalftoneSettings::default(),
+            Camera::default(),
+            PathBuf::from("unused.svg"),
+        ));
+        assert_eq!(none.error.as_deref(), Some("nothing to export"));
+
+        let bad_settings = HalftoneSettings {
+            cell_size: 0.0,
+            ..HalftoneSettings::default()
+        };
+        let outcome = iced::futures::executor::block_on(export_svg(
+            loaded_source(solid(0, 16)),
+            bad_settings,
+            Camera::default(),
+            PathBuf::from("unused.svg"),
+        ));
+        assert!(
+            outcome
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("cell_size"))
+        );
+    }
+
+    #[test]
+    fn saving_a_preset_requires_a_name() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        let _ = app.update(Message::PresetNameChanged("   ".to_string()));
+        let _ = app.update(Message::SavePreset);
+        assert!(
+            app.error
+                .as_deref()
+                .is_some_and(|error| error.contains("Enter a preset name"))
+        );
+    }
+
+    #[test]
+    fn every_theme_name_maps_to_an_iced_theme() {
+        let mapping = [
+            (ThemeName::Light, Theme::Light),
+            (ThemeName::Dark, Theme::Dark),
+            (ThemeName::Dracula, Theme::Dracula),
+            (ThemeName::Nord, Theme::Nord),
+            (ThemeName::SolarizedLight, Theme::SolarizedLight),
+            (ThemeName::SolarizedDark, Theme::SolarizedDark),
+            (ThemeName::GruvboxLight, Theme::GruvboxLight),
+            (ThemeName::GruvboxDark, Theme::GruvboxDark),
+            (ThemeName::CatppuccinLatte, Theme::CatppuccinLatte),
+            (ThemeName::CatppuccinFrappe, Theme::CatppuccinFrappe),
+            (ThemeName::CatppuccinMacchiato, Theme::CatppuccinMacchiato),
+            (ThemeName::CatppuccinMocha, Theme::CatppuccinMocha),
+            (ThemeName::TokyoNight, Theme::TokyoNight),
+            (ThemeName::TokyoNightStorm, Theme::TokyoNightStorm),
+            (ThemeName::TokyoNightLight, Theme::TokyoNightLight),
+            (ThemeName::KanagawaWave, Theme::KanagawaWave),
+            (ThemeName::KanagawaDragon, Theme::KanagawaDragon),
+            (ThemeName::KanagawaLotus, Theme::KanagawaLotus),
+            (ThemeName::Moonfly, Theme::Moonfly),
+            (ThemeName::Nightfly, Theme::Nightfly),
+            (ThemeName::Oxocarbon, Theme::Oxocarbon),
+            (ThemeName::Ferra, Theme::Ferra),
+        ];
+        for (name, expected) in mapping {
+            assert_eq!(iced_theme(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn helper_functions_handle_edges() {
+        assert_eq!(parse_dimension(" 64 "), Some(64));
+        assert_eq!(parse_dimension(""), None);
+        assert_eq!(parse_dimension("nope"), None);
+        assert_eq!(file_label(Path::new("dir/photo.png")), "photo.png");
+        let root = std::path::MAIN_SEPARATOR_STR;
+        assert_eq!(file_label(Path::new(root)), root);
+    }
+
+    #[test]
+    fn view_covers_dialog_warnings_and_mesh_panels() {
+        let mut app = Tramage::from_config(AppConfig::default());
+        app.source = loaded_source(solid(0, 16));
+        render_now(&mut app);
+        let _ = app.view();
+        app.warnings = vec!["one".to_string(), "two".to_string()];
+        let _ = app.view();
+        app.warnings = vec!["only".to_string()];
+        let _ = app.view();
+        app.config_path = Some(PathBuf::from("/tmp/config.toml"));
+        let _ = app.view();
+        app.config_path = None;
+        app.warnings.clear();
+
+        let _ = app.update(Message::Export);
+        assert!(app.export_dialog_open);
+        let _ = app.view();
+        let _ = app.update(Message::ExportDialogCancel);
+        app.settings.crop = true;
+        let _ = app.view();
+
+        app.source = LoadedSource::mesh(sample_mesh());
+        app.settings.width = Some(32);
+        app.settings.height = Some(32);
+        render_now(&mut app);
+        let _ = app.view();
+        app.preview = None;
+        app.loading = true;
+        let _ = app.view();
+    }
+
+    #[test]
+    fn async_mesh_load_parses_a_file() {
+        let path = std::env::temp_dir().join(format!("tramage-mesh-{}.obj", std::process::id()));
+        std::fs::write(&path, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+        let mesh = iced::futures::executor::block_on(decode_mesh(path.clone())).unwrap();
+        assert_eq!(mesh.triangle_count(), 1);
+        let _ = std::fs::remove_file(path);
     }
 }

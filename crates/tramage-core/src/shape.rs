@@ -294,4 +294,30 @@ mod tests {
             Shape::Path(vec![vec![[2.0, 1.0], [4.0, 3.0]]])
         );
     }
+
+    #[test]
+    fn rect_bounds_and_translation_use_the_origin_and_size() {
+        let rect = Shape::Rect {
+            x: 2.0,
+            y: 3.0,
+            w: 10.0,
+            h: 4.0,
+        };
+        assert_eq!(rect.bounds(), (2.0, 3.0, 12.0, 7.0));
+        assert_eq!(
+            rect.translated(-1.0, 5.0),
+            Shape::Rect {
+                x: 1.0,
+                y: 8.0,
+                w: 10.0,
+                h: 4.0
+            }
+        );
+    }
+
+    #[test]
+    fn empty_path_bounds_collapse_to_zero() {
+        assert_eq!(Shape::Path(Vec::new()).bounds(), (0.0, 0.0, 0.0, 0.0));
+        assert_eq!(Shape::Path(vec![Vec::new()]).bounds(), (0.0, 0.0, 0.0, 0.0));
+    }
 }

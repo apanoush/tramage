@@ -130,5 +130,7 @@ fn rejects_invalid_settings() {
         cell_size: 0.0,
         ..HalftoneSettings::default()
     };
-    assert!(pipeline::render(&Job::image(&input, settings)).is_err());
+    let error = pipeline::render(&Job::image(&input, settings)).unwrap_err();
+    assert!(matches!(error, tramage_core::Error::Settings(_)));
+    assert!(error.to_string().contains("cell_size"));
 }

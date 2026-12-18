@@ -41,3 +41,37 @@ pub fn rasterize_svg(svg: &str, max: u32) -> Option<PreviewImage> {
         handle: Handle::from_rgba(width, height, pixmap.data().to_vec()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2" viewBox="0 0 4 2">
+  <rect x="0" y="0" width="4" height="2" fill="#000000"/>
+</svg>"##;
+
+    #[test]
+    fn rasterizes_valid_svg_to_requested_max_size() {
+        let preview = rasterize_svg(SVG, 8).unwrap();
+        match preview.handle {
+            Handle::Rgba { width, height, .. } => assert_eq!((width, height), (8, 4)),
+            other => panic!("unexpected handle: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn invalid_or_zero_sized_svg_returns_none() {
+        assert!(rasterize_svg("not svg", 8).is_none());
+        let zero =
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 0 0"/>"#;
+        assert!(rasterize_svg(zero, 8).is_none());
+    }
+
+    #[test]
+    fn debug_prints_the_type_name() {
+        let preview = PreviewImage {
+            handle: Handle::from_rgba(1, 1, vec![0, 0, 0, 255]),
+        };
+        assert_eq!(format!("{preview:?}"), "PreviewImage");
+    }
+}
